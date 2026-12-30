@@ -11,14 +11,18 @@ const DRY=E.DRY==='1';// DRY=1: no Telegram, alerts printed to console, BACKFILL
 if(!DRY&&!TOKEN||!/^0x[0-9a-f]{40}$/.test(TREASURY)){console.error('Set BOT_TOKEN and TREASURY in bot/.env (see .env.example)');process.exit(1)}
 
 // ---- chain ----
-const RPCS=['https://tapeout.net/rpc','https://bsc-rpc.publicnode.com','https://bsc-dataseed.binance.org']; const LOGS=RPCS.slice(0,2);// getLogs: tapeout.net, fallback publicnode (binance dataseed rejects getLogs)
+const RPCS=['https://bsc-rpc.publicnode.com','https://bsc-dataseed.binance.org','https://tapeout.net/rpc']; const LOGS=[RPCS[0],RPCS[2]];// s95: tapeout.net/rpc = Cloudflare 403 from the VPS since 16 Nov, kept last;// getLogs: tapeout.net, fallback publicnode (binance dataseed rejects getLogs)
 const MINING='0x7E2E0DC66a3bD9103E69b766afA62d9f7b697b46',CMKT='0x6feEbbEbC07BcB90bd1Ac8b0CF9BaA4f0fF2B46f',BEM='0x5ce033B2bFCa3Af30b3e8C8457DeaF776A8b695a',
  P1='0x3098D7A051045000d68eC0360753A40C8cABEa31',P2='0x2f5ec19ab0583D3FCd9bcbcD9AB416d2858EeA38',P3='0x28B12792F9D81Bd529Bc5572434E861C9EDbBBC2',PB='0x16b9a82891338f9bA80E2D6970FddA79D1eb0daE',
  DEAD='0x000000000000000000000000000000000000dead',
  T_TR='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',T_LI='0x723f73331eaee88eec7fc68ef60ab6ed15e4b90d0472b55eb92fa43910bab6dd',
- T_SW='0x19b47279256b2a23a1665c810c8d55a1758940ee09377d4f8d26497a3577dc83',T_SO='0x2938a0a3a4a7c19c3a1fe6ef25340b7acd26dfac11de87836084d42fccc18656';
+ T_SW='0x19b47279256b2a23a1665c810c8d55a1758940ee09377d4f8d26497a3577dc83',T_SO='0x2938a0a3a4a7c19c3a1fe6ef25340b7acd26dfac11de87836084d42fccc18656',
+ // s94: 2 more BEM/USDT pools seen in tx 0xa8df1595… (router split): Uniswap V3 (same int256 amount0/amount1 layout as Pancake V3) + Uniswap V4 PoolManager (singleton: one poolId; amounts are the SWAPPER's deltas, sign flipped vs V3)
+ PU3='0x063B11E3A2440742CCbCDC574258AA1d63851974',T_SWU='0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67',
+ V4PM='0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF',T_V4='0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f',V4ID='0x8dee10c2a356a9ff071422a9ca49a7de05dd185266d85726efa273703209e001',// currency0 USDT, currency1 BEM
+ BIGSELL=Number(E.BEMSELL_USD||10000);// >= this: founder gets an X draft + card image (founder posts)
 const CPUS={'0xb1024b89886b9a34aa4ff5f31c411d708b20a14c':'TapeOut','0x1f5cb4aeae1807bf60c3b9c0d8adbcc14e91f12c':'Behemoth'};// official processors only
-const POOL={[P1.toLowerCase()]:0,[P2.toLowerCase()]:0,[P3.toLowerCase()]:1};// 0: token0 USDT, 1: token0 BEM / token1 WBNB
+const POOL={[P1.toLowerCase()]:0,[P2.toLowerCase()]:0,[P3.toLowerCase()]:1,[PU3.toLowerCase()]:0,[V4PM.toLowerCase()]:'v4'};// 0: token0 USDT, 1: token0 BEM / token1 WBNB
 let rid=0;const sleep=ms=>new Promise(r=>setTimeout(r,ms)),hx=n=>'0x'+n.toString(16),W=n=>BigInt(n).toString(16).padStart(64,'0');
 const wd=(h,i)=>BigInt('0x'+(h.replace(/^0x/,'').substr(i*64,64)||'0')),nw=(h,i,d=0)=>Number(wd(h,i))/10**d,sgn=x=>BigInt.asIntN(256,x);
 const tad=x=>'0x'+String(x).slice(26).toLowerCase();
@@ -111,6 +115,7 @@ async function onMsg(m){const id=String(m.chat.id),isNew=!S.u[id],u=U(id,m.from?
  else if(c==='/trial'||c==='/verify')r=trialCmd(c,arg,arg2,u,id);
  else if(c==='/rule'||c==='/snipe')r=ruleCmd(u,m);
  else if(c==='/rulestats'&&id===ADMIN)r=await ruleStats();
+ else if(c==='/mm'&&id===ADMIN)r=mmView(); // s86 D-AGX3: private view of the MM-lite dry-run bot (admin only, not listed in /help)
  else if(WCMD.has(c))r=await watchCmd(c,arg,arg2,u,id,m);
  else if(c==='/stats'&&id===ADMIN){const a=Object.values(S.u);r=`users ${a.length} · live ${a.filter(live).length} · trial ${a.filter(x=>x.trial&&live(x)).length} · paid ${a.filter(x=>!x.trial&&live(x)).length} · payments ${S.paid.length}`;const nu=h=>a.filter(x=>x.since>now()-h*3600000).length,bs={};a.forEach(x=>{const k=x.src||'(none)';bs[k]=(bs[k]||0)+1});r+=`
 new 24h ${nu(24)} · 7d ${nu(168)}
@@ -206,6 +211,15 @@ const API=(E.TSD_API||'https://api.owlgate.xyz').replace(/\/+$/,'');let TOP={at:
 // API /listings shared by /check, the top list and other-market alerts; 10 s cache, null on failure. ext = other-market asks (D52), used only while the API says live
 async function apiLs(){if(now()-LS.at<1e4)return LS.j;let j=null;try{j=await tmo(fetch(API+'/listings',{signal:AbortSignal.timeout(8000)}).then(x=>x.json()),9000)}catch(e){}
  LS={at:now(),j:j&&Array.isArray(j.items)?j:null};return LS.j}
+// s66 fair price v2, same as the site's ref(): median of same CPU + same vw:uw sales (>=3) in the shortest window of 12/24/48 h/7 d,
+// else for one-kind power >10 the median BNB per power of such sales (>=5) x power. API /ci7d, 60 s cache.
+let CI7={at:0,j:null};const FWIN=[12,24,48,168],fmed=a=>{const s=[...a].sort((p,q)=>p-q),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+async function fairRef(cp,v,u){cp=String(cp).toLowerCase();v=v||0;u=u||0;if(!v&&!u)return null;
+ if(now()-CI7.at>6e4){try{const j=await tmo(fetch(API+'/ci7d',{signal:AbortSignal.timeout(8000)}).then(x=>x.json()),9000);if(j&&Array.isArray(j.S))CI7={at:now(),j}}catch(e){}}
+ const j=CI7.j;if(!j)return null;
+ for(const h of FWIN){const a=[],b=[];for(const x of j.S){if(String(x.cp).toLowerCase()!==cp||(x.u===undefined&&!x.w)||(j.block-x.b)*j.bt/3600>h)continue;const w=x.w||0,uu=x.u||0;
+   if(w===v&&uu===u)a.push(x.v);if(!uu&&w>10&&!u&&v>10)b.push(x.v/w);if(!w&&uu>10&&!v&&u>10)b.push(x.v/uu)}
+  if(a.length>=3)return{v:fmed(a),n:a.length,h};if(b.length>=5)return{v:fmed(b)*(v||u),n:b.length,h}}return null}
 const extOf=j=>j&&j.extState==='live'&&Array.isArray(j.ext)?j.ext:[];
 async function topList(){if(now()-TOP.at<6e4)return TOP.v;
  try{if(!P||now()-P.at>6e5)await loadP();const r=await apiLs(),v=[];if(!r)throw Error('api');
@@ -268,7 +282,7 @@ const WT={en:{
  rm:'Stopped watching <code>{w}</code>.',nf:'That wallet is not in your list. /mywatch',none:'You watch no wallets yet. /watch 0x… to start (free).',
  list:'Watching ({n}/{m}):\n{l}\nDigest: {dg} · Deal alert: {da} · Trades: {tr}\n/unwatch 0x… removes one · /digest now · /dealalert · /feedback',
  dgd:'daily',dgw:'weekly',dgo:'off',dgSet:'Digest: {dg}.',dgUse:'Usage: /digest daily | weekly | off | now',noW:'Watch a wallet first: /watch 0x…',
- daOn:'on: {l}',daOff:'off',daSet:'Deal alert on: {c} payback ≤ <b>{pb}</b> days. Free, at most {h} per hour. /dealalert off to stop.',daOffM:'Deal alert off.',
+ daOn:'on: {l}',daOff:'off',daSet:'Deal alert on: {c} payback ≤ <b>{pb}</b> days. Free, at most {h} per hour. /dealalert off to stop.',daOffM:'Deal alert off.',fa:'🟢 <b>{p}% under fair price</b>\n{c} #{id} · <b>{px} BNB</b> (${u})\nFair {fv} BNB · median of {n} sales of this power, last {h} h\nModel estimate, not advice.\n<a href="{tsd}">Buy on OwlGate</a>',
  daUse:'Usage: /dealalert behemoth 60 · /dealalert tapeout 90 · /dealalert 60 (both) · /dealalert off\nNow: {da}',
  slow:'Too fast, please wait a few seconds.',busy:'Chain data is unavailable right now. The digest will arrive on schedule.',
  dgT:'<b>OwlGate digest</b> · <code>{w}</code>',dgNone:'No TapeOut / Behemoth circuits found for this wallet now (the owner list refreshes about every 5 min).',
@@ -280,7 +294,7 @@ const WT={en:{
  hv2:'Mining 90 days at today\'s rate is worth about {v} BNB (range {lo}-{hi}).',hv3:'Rates change daily. Estimate, not advice. OwlGate does not tell you to hold or sell.',hvN:'<b>Hold vs offer (estimate)</b>: not enough comparable listings to compare (need 2).',
  ask:'Best ask on the circuit market (comparable weight): <b>{px} BNB</b> · {c} #{id}',askN:'No comparable listing on the circuit market now.',askX:'Also listed on another market: <b>{px} BNB</b> incl. buyer fee. Not buyable in OwlGate.',
  ft:'Estimate, not advice. Independent non-custodial tool, not official TapeOut.',
- rk:'⚠ <b>Rig check</b> · <code>{w}</code>\n{l}\nEstimate from on-chain data, not advice. /mywatch',rkSt:'Stopped mining: {ids}',rkDr:'Estimated BEM/day fell {p}% (from {a} to {b}).',rkPb:'Remaining payback is now {n} (was about {o} days).',rkOver:'over 1095 days',
+ rk:'⚠ <b>Rig check</b> · <code>{w}</code>\n{l}\nEstimate from on-chain data, not advice. /mywatch',rkSe:'⚠ <b>Seat lost</b> · <code>{w}</code>\n{c} #{id} lost the best seat of task {task} ({n}). Mining power {a} → {b} (−{p}%), so its BEM/day fell about as much.\nOn-chain Demoted event, not advice. /mywatch',rkSt:'Stopped mining: {ids}',rkDr:'Estimated BEM/day fell {p}% (from {a} to {b}).',rkPb:'Remaining payback is now {n} (was about {o} days).',rkOver:'over 1095 days',
  fbOk:'Thank you, saved and sent to the team.\n\nThree questions, answer any with /feedback and your text:\n1. What do you use OwlGate for?\n2. What brings you back?\n3. What is missing?\n4. Would you pay a monthly fee in BEM for instant deal alerts (free alerts are a few minutes slower)? If yes, how much per month? Answer with /feedback pay yes 5 or /feedback pay no',
  fbUse:'Usage: /feedback your text. Three questions to answer:\n1. What do you use OwlGate for?\n2. What brings you back?\n3. What is missing?\n4. Would you pay a monthly fee in BEM for instant deal alerts (free alerts are a few minutes slower)? If yes, how much per month? Answer with /feedback pay yes 5 or /feedback pay no',fbPay:'Thank you, your answer is saved: {a}.',fbMax:'Feedback limit reached for today, thank you.',
  tdB:'🟦 <b>Watched wallet bought</b> · <code>{w}</code>\n{c} #{id} · <b>{px} BNB</b> (${u}) incl. fee\n<a href="https://bscscan.com/tx/{tx}">tx</a> · /trades off to stop',
@@ -293,7 +307,7 @@ zh:{
  rm:'已取消关注 <code>{w}</code>。',nf:'列表中没有这个钱包。/mywatch',none:'你还没有关注钱包。/watch 0x… 开始（免费）。',
  list:'已关注（{n}/{m}）：\n{l}\n简报：{dg} · 捡漏提醒：{da} · 交易：{tr}\n/unwatch 0x… 取消 · /digest now · /dealalert · /feedback',
  dgd:'每日',dgw:'每周',dgo:'关闭',dgSet:'简报：{dg}。',dgUse:'用法：/digest daily | weekly | off | now',noW:'请先关注钱包：/watch 0x…',
- daOn:'开启：{l}',daOff:'关闭',daSet:'捡漏提醒已开启：{c} 回本 ≤ <b>{pb}</b> 天。免费，每小时最多 {h} 条。/dealalert off 关闭。',daOffM:'捡漏提醒已关闭。',
+ daOn:'开启：{l}',daOff:'关闭',daSet:'捡漏提醒已开启：{c} 回本 ≤ <b>{pb}</b> 天。免费，每小时最多 {h} 条。/dealalert off 关闭。',daOffM:'捡漏提醒已关闭。',fa:'🟢 <b>低于公允价 {p}%</b>\n{c} #{id} · <b>{px} BNB</b>（${u}）\n公允价 {fv} BNB · 同算力 {n} 笔成交中位价，最近 {h} 小时\n模型估算，不构成建议。\n<a href="{tsd}">在 OwlGate 购买</a>',
  daUse:'用法：/dealalert behemoth 60 · /dealalert tapeout 90 · /dealalert 60（两个处理器）· /dealalert off\n当前：{da}',
  slow:'太快了，请稍等几秒。',busy:'暂时无法读取链上数据。简报会按时送达。',
  dgT:'<b>OwlGate 简报</b> · <code>{w}</code>',dgNone:'该钱包目前没有 TapeOut / Behemoth 电路（持有人列表约每 5 分钟刷新）。',
@@ -305,7 +319,7 @@ zh:{
  hv2:'按今日速率挖 90 天约值 {v} BNB（区间 {lo}-{hi}）。',hv3:'速率每天变化。估算，不构成建议。OwlGate 不会告诉你持有还是卖出。',hvN:'<b>持有 vs 出价（估算）</b>：可比挂单不足，无法比较（至少需要 2 个）。',
  ask:'电路市场最低挂单（算力相近）：<b>{px} BNB</b> · {c} #{id}',askN:'目前电路市场没有算力相近的挂单。',askX:'另有其他市场挂单：<b>{px} BNB</b>（含买方手续费）。无法在 OwlGate 购买。',
  ft:'估算，不构成建议。独立非托管工具，非 TapeOut 官方。',
- rk:'⚠ <b>矿机检查</b> · <code>{w}</code>\n{l}\n基于链上数据的估算，不构成建议。/mywatch',rkSt:'已停止挖矿：{ids}',rkDr:'预估 BEM/天 下降 {p}%（{a} → {b}）。',rkPb:'剩余回本现为 {n}（之前约 {o} 天）。',rkOver:'超过 1095 天',
+ rk:'⚠ <b>矿机检查</b> · <code>{w}</code>\n{l}\n基于链上数据的估算，不构成建议。/mywatch',rkSe:'⚠ <b>席位易主</b> · <code>{w}</code>\n{c} #{id} 失去题 {task}（{n}）的最优席位。算力 {a} → {b}（−{p}%），BEM/天 约同比下降。\n链上 Demoted 事件，不构成建议。/mywatch',rkSt:'已停止挖矿：{ids}',rkDr:'预估 BEM/天 下降 {p}%（{a} → {b}）。',rkPb:'剩余回本现为 {n}（之前约 {o} 天）。',rkOver:'超过 1095 天',
  fbOk:'谢谢，已保存并转给团队。\n\n三个问题，任选回答，用 /feedback 加你的内容：\n1. 你用 OwlGate 来做什么？\n2. 什么会让你回来？\n3. 还缺什么？\n4. 如果即时捡漏提醒（免费版会晚几分钟）按月用 BEM 付费，你愿意吗？愿意的话每月多少？请用 /feedback pay yes 5 或 /feedback pay no 回答',
  fbUse:'用法：/feedback 你的内容。三个问题：\n1. 你用 OwlGate 来做什么？\n2. 什么会让你回来？\n3. 还缺什么？\n4. 如果即时捡漏提醒（免费版会晚几分钟）按月用 BEM 付费，你愿意吗？愿意的话每月多少？请用 /feedback pay yes 5 或 /feedback pay no 回答',fbPay:'谢谢，已记录你的回答：{a}。',fbMax:'今天的反馈次数已达上限，谢谢。',
  tdB:'🟦 <b>关注的钱包买入</b> · <code>{w}</code>\n{c} #{id} · <b>{px} BNB</b>（${u}，含手续费）\n<a href="https://bscscan.com/tx/{tx}">交易</a> · /trades off 关闭',
@@ -369,11 +383,25 @@ async function watchTick(){for(const[id,u]of Object.entries(S.u)){try{if(!u.w||!
    if(!w.s||now()-w.s.t>=2*DAY){w.s=snap(R);save()}}
   if(u.wf){const age=now()-u.wf;if(!('r1' in u)&&age>=DAY){u.r1=wOn(u)&&!u.dfail?1:0;save()}if(!('r7' in u)&&age>=7*DAY+2*36e5){u.r7=wOn(u)&&!u.dfail&&u.dl&&u.dl.length?1:0;save()}}
  }catch(e){console.error('watch',e.message)}await sleep(200)}}
+// s85: seat-lost alert (free, every watched wallet): API /seats = Demoted events; sent once per event, within ~1 min. First run only marks the cursor.
+async function seatTick(){let j=null;try{j=await tmo(fetch(API+'/seats?hours=6',{signal:AbortSignal.timeout(8000)}).then(x=>x.ok?x.json():null),9000)}catch(e){}
+ if(!j||!Array.isArray(j.items))return;const t0=S.seT,ev=j.items.filter(e=>Date.parse(e.at)>(t0||0));if(ev.length)S.seT=Math.max(...ev.map(e=>Date.parse(e.at)));if(t0==null){S.seT=S.seT||now();save();return}
+ if(!ev.length||DRY)return;save();const lost=new Map(ev.map(e=>[String(e.cp).toLowerCase()+':'+e.tid,e]));
+ for(const[id,u]of Object.entries(S.u)){if(!u.w||!u.w.length||u.blocked||u.on===0)continue;
+  for(const w of u.w){const r=await apiRig(w.a);if(!r)continue;for(const x of r.items){const e=lost.get(String(x.cp).toLowerCase()+':'+x.id);if(!e||cpi(x.cp)<0)continue;
+   if(await send(id,wt(u,'rkSe',{w:shA(w.a),c:CPN[cpi(x.cp)],id:x.id,task:e.task,n:e.taskName||'—',a:e.powerBefore,b:e.powerNow,p:e.dropPct})))(S.wse=S.wse||{n:0}).n++;save();await sleep(60)}}}}
 // deal alert (free, own payback limit per processor): same listing events as the normal alert; skips users who already got the normal one; 4 / hour, 12 / day
 async function dealFan(ci,pb,key,mk){if(DRY)return;for(const[id,u]of Object.entries(S.u)){const lim=u.da&&u.da[ci];if(!lim||pb>lim||u.blocked||u.on===0)continue;
  if(live(u)&&pb<=u.pb)continue;
  u.dk=u.dk||[];if(u.dk.includes(key))continue;const h=u.dh=(u.dh||[]).filter(x=>now()-x<DAY);if(h.filter(x=>now()-x<36e5).length>=DEAL_HR||h.length>=DEAL_DAY)continue;
  if(await send(id,mk(u))){h.push(now());u.dk.push(key);if(u.dk.length>30)u.dk.shift();(S.wd=S.wd||{n:0}).n++;save()}await sleep(60)}}
+// s66: listing >=10% under fair price v2 -> users with the deal alert on for that processor (any payback limit); same key = no second message from dealFan
+const FAIR_DEAL=10;
+async function fairFan(ci,cp,tid,px,vw,uw,key){if(DRY)return;const r=await fairRef(cp,vw,uw);if(!r)return;const p=(1-px/r.v)*100;if(p<FAIR_DEAL)return;
+ console.log('fair deal',cp,tid,px,f(r.v,4),f(p,0)+'%');const lk=TSD+'#buy='+tid+'&amp;c='+ci+'&amp;s=tg_fair';
+ for(const[id,u]of Object.entries(S.u)){if(!(u.da&&u.da[ci])||u.blocked||u.on===0)continue;
+  u.dk=u.dk||[];if(u.dk.includes(key))continue;const h=u.dh=(u.dh||[]).filter(x=>now()-x<DAY);if(h.filter(x=>now()-x<36e5).length>=DEAL_HR||h.length>=DEAL_DAY)continue;
+  if(await send(id,wt(u,'fa',{p:f(p,0),c:CPUS[cp],id:String(tid),px:f(px,4),u:f(px*P.bnbUsd,0),fv:f(r.v,4),n:r.n,h:r.h,tsd:{raw:lk}}))){h.push(now());u.dk.push(key);if(u.dk.length>30)u.dk.shift();(S.wd=S.wd||{n:0}).n++;save()}await sleep(60)}}
 // real-time trades of watched wallets (free, default on, /trades off): circuit market Listed / Sold where a watched wallet is seller or buyer.
 // Sold: topics[2] buyer, data price + fee; seller = `from` of the NFT Transfer in the receipt (same as tsd-agg). 10 / hour per user.
 const TRADE_HR=10;
@@ -478,9 +506,14 @@ async function xlFan(v,okbUsd){if(DRY)return 0;let n=0;const a=v.ask,px=Number(a
   if(await send(uid,msg,alKb(u,OG+'xl#buy='+v.voucher,CPA.indexOf(String(v.rig.cpu).toLowerCase()),v.rig.id,u.rl[i].id))){h.push(now());u.dk.push(key);while(u.dk.length>30)u.dk.shift();(S.rs=S.rs||{made:0,sent:0}).sent++;n++;save()}await sleep(60)}return n}
 // "New on OwlGate" public channel (step 2.1, list once -> shown everywhere): every new listing of a mining rig is posted to OG_CHANNEL (@name or -100id; the bot must be
 // an admin there). EN only, Buy button with slug tg_ch, at most OG_CHANNEL_HR posts per hour (default 12, S.ch). OG_CHANNEL unset = off.
-const CHT=x=>`🆕 <b>New on OwlGate</b> · ${x.net}\n${x.it} · <b>${x.px}</b>${x.u} · power ${x.w}\nEst. payback ≈ <b>${x.pb}</b> · ${x.d} BEM/day\nEstimate, not advice.`;
+// price per power and price vs fair (fairRef, BNB Chain) make listings comparable: bigger rigs cost more and earn more, payback is what to compare;
+// without a fair value (X Layer, thin data) payback is compared with the last 20 channel posts (S.cp)
+const CHT=x=>{const pp=x.usd>0&&x.pw>0?' · $'+f(x.usd/x.pw,1)+' per power':'',a=(S.cp||[]).filter(v=>v>0),avg=a.length>=5?a.reduce((s,v)=>s+v,0)/a.length:null,
+ fr=x.fv>0&&x.pxn>0?x.pxn/x.fv:0,fl=fr?'\n'+(fr>=1.5?'🔴 '+f(fr,1)+'× fair price':fr>=1.1?'🔴 '+f((fr-1)*100,0)+'% above fair price':fr<=0.95?'🟢 '+f((1-fr)*100,0)+'% below fair price':'About fair price')+' (fair ≈ '+f(x.fv,x.fv<1?4:2)+' '+x.un+')':'',
+ cmp=fr?'':avg&&x.pbn>0?(x.pbn<=avg*0.98?' · 🟢 faster than recent avg ('+f(avg,0)+' d)':x.pbn>=avg*1.02?' · 🔴 slower than recent avg ('+f(avg,0)+' d)':' · about recent avg ('+f(avg,0)+' d)'):'';
+ return `🆕 <b>New on OwlGate</b> · ${x.net}\n${x.it} · power ${x.w}\nPrice <b>${x.px}</b>${x.u}${pp}${fl}\nEst. payback ≈ <b>${x.pb}</b>${cmp}\nEarns ${x.d} BEM/day (more power = more BEM, higher price)\nLower payback = better deal. Estimate, not advice.`};
 async function chPost(x,url,txt,btn){const ch=E.OG_CHANNEL;if(!ch||DRY)return false;const h=S.ch=(S.ch||[]).filter(t=>now()-t<36e5);if(h.length>=Number(E.OG_CHANNEL_HR||12))return false;
- const ok=await send(ch,txt||CHT(x),[[{text:btn||'Buy on OwlGate',url}]]);if(ok){h.push(now());save()}return ok}
+ const ok=await send(ch,txt||CHT(x),[[{text:btn||'Buy on OwlGate',url}]]);if(ok){h.push(now());if(x&&x.pbn>0){S.cp=(S.cp||[]).concat(x.pbn).slice(-20)}save()}return ok}
 // alert buttons: Buy (opens the OwlGate Buy card; sold or repriced listings show "no longer listed" there), Check (= /check of the rig), Mute 24 h (this rule only)
 const KB={en:{b:'Buy on OwlGate',k:'Check rig',m:'Mute 24 h',mu:'Snipe #{n} muted for 24 h. /snipe list',gone:'This snipe no longer exists. /snipe list'},
  zh:{b:'在 OwlGate 购买',k:'检查矿机',m:'静音 24 小时',mu:'狙击规则 #{n} 已静音 24 小时。/snipe list',gone:'该狙击规则已不存在。/snipe list'}};
@@ -551,7 +584,7 @@ async function xlTick(){let j=null;try{j=await tmo(fetch(API+'/xl/market',{signa
  if(!j||!j.ok||!Array.isArray(j.vouchers))return 0;const asks=j.vouchers.filter(v=>v.ask&&v.ask.hash),seed=!S.xa,seen=new Set(S.xa||[]);let n=0;
  for(const v of asks)if(!seen.has(v.ask.hash)){seen.add(v.ask.hash);if(seed)continue;const ou=j.prices&&j.prices.okbUsd;n+=await xlFan(v,ou);
   if(v.rig&&v.rig.mining){const px=Number(v.ask.priceOkb);await chPost({net:'X Layer',it:'Voucher #'+v.voucher+' · '+(CPUS[String(v.rig.cpu).toLowerCase()]||'?')+' rig #'+v.rig.id,px:f(px,4)+' OKB',
-   u:ou?' ($'+f(px*ou,0)+')':'',w:f(v.rig.power,0),pb:v.paybackDays==null?'—':v.paybackDays+' days',d:v.bemPerDay==null?'—':f(v.bemPerDay,2)},OG+'xl#buy='+v.voucher+'&s=tg_ch')}}
+   u:ou?' ($'+f(px*ou,0)+')':'',w:f(v.rig.power,0),pb:v.paybackDays==null?'—':v.paybackDays+' days',d:v.bemPerDay==null?'—':f(v.bemPerDay,2),usd:ou?px*ou:0,pw:Number(v.rig.power)||0,pbn:Number(v.paybackDays)||0},OG+'xl#buy='+v.voucher+'&s=tg_ch')}}
  S.xa=[...seen].slice(-500);save();await tcTick();return n}
 // s61 TapeCode-Test1 (TapeOut founder's X Layer collection) on the OwlGate Seaport book: each new open list / offer -> one channel post (same hourly cap).
 // No per-user alerts (no rig, no payback); first read and restarts seed S.tc, so only orders placed after that are posted.
@@ -562,6 +595,23 @@ async function tcTick(){let b=null;try{b=await tmo(fetch(API+'/bids?chain=196',{
  if(!b||!Array.isArray(b.items))return 0;const L=b.items.filter(x=>x&&x.status==='open'&&lc(x.cp)===TC1&&/^0x[0-9a-f]{64}$/i.test(x.hash)),seed=!S.tc,seen=new Set(S.tc||[]);let n=0;
  for(const x of L)if(!seen.has(x.hash)){seen.add(x.hash);if(seed||DRY)continue;if(await chPost(null,OG+'xl?s=tg_ch#xc',TCT(x),x.kind==='list'?'Buy on OwlGate':'Sell on OwlGate'))n++}
  S.tc=[...seen].slice(-500);save();return n}
+function mmView(){ // reads og-mm state + log (VPS: /root/tsd/tools/mm-data, local: ../tools/mm-data); numbers/ids only, escaped anyway
+ const h=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),dir=[path.join(__dirname,'tools/mm-data'),path.join(__dirname,'../tools/mm-data')].find(d=>fs.existsSync(path.join(d,'state.json')));
+ if(!dir)return 'MM bot: no state file (og-mm not running?)';
+ let s,L=[];try{s=JSON.parse(fs.readFileSync(path.join(dir,'state.json'),'utf8'))}catch(e){return 'MM bot: state unreadable'}
+ try{const t=fs.readFileSync(path.join(dir,'log.jsonl'),'utf8').trim().split('\n');L=t.slice(-8).map(x=>{try{return JSON.parse(x)}catch(e){return null}}).filter(Boolean)}catch(e){}
+ const P=s.params||{},la=s.last||{},age=la.at?Math.round((Date.now()-Date.parse(la.at))/60e3):null,st=P.START||1,pnl=la.equity!=null?la.equity-st:0,real=(s.closed||[]).reduce((a,c)=>a+c.pnl,0),f=x=>(x>=0?'+':'')+x.toFixed(4),d=new Date().toISOString().slice(0,10);
+ const ev=e=>e.ev==='paper-buy'?`buy #${e.tid} ${e.vw}V cost ${e.cost} (fair ${e.fairAtBuy})`:e.ev==='paper-sell'?`SELL #${e.tid} ${e.vw}V ${e.ask} pnl ${e.pnl}`:e.ev==='skip'?`skip #${e.tid}: ${e.why}`:e.ev==='halt'?`HALT: ${e.why}`:e.ev==='seat-lost'?`seat lost #${e.tid} ${e.from}->${e.to}V`:e.ev+(e.msg?': '+e.msg:'');
+ return [`<b>MM-lite · ${h((s.mode||'dry-run').toUpperCase())}</b> (no tx sent)`,
+  `${s.halted?'⛔ HALTED: '+h(s.halted.why):age!=null&&age>5?'⚠️ no tick for '+age+' min':'✅ running'} · tick ${s.ticks||0}${age!=null?' · '+age+' min ago':''}`,
+  `Equity <b>${h(la.equity)}</b> BNB (start ${st}) · P&amp;L ${h(f(pnl))} (realised ${h(f(real))})`,
+  `Cash ${h(s.cash)} · held ${(s.inv||[]).length}/${P.MAX_INV} · sold ${(s.closed||[]).length} · spent today ${h((s.spent||{})[d]||0)}/${P.MAX_DAY}`,
+  ...(s.inv||[]).map(x=>`• hold #${h(x.tid)} ${h(x.vw)}V cost ${h(x.cost)} → ask ${h(x.ask)}`),
+  ...(s.closed||[]).slice(-3).map(x=>`• sold #${h(x.tid)} pnl ${h(x.pnl)}`),
+  `Rules: buy ≤ fair−${Math.round((P.SPREAD||0)*100)}% (exact, ≥${P.MIN_SALES} sales, 1/class), relist at fair, stop −${Math.round((P.STOP||0)*100)}%`,
+  '<b>Last events</b>',...L.map(e=>h(e.t.slice(5,16).replace('T',' ')+' '+ev(e))),
+  'Since '+h((s.startedAt||'').slice(0,10))+' · kill: touch tools/og-mm.KILL'].join('\n');
+}
 async function ruleStats(){const a=Object.values(S.u),rs=S.rs||{made:0,sent:0};let fu='funnel n/a';
  try{const j=await tmo(fetch(API+'/funnel',{signal:AbortSignal.timeout(8000)}).then(x=>x.json()),9000),z=j&&j.slugs&&j.slugs.tg_rule;if(z)fu=`link opens ${z.v} · checks ${z.k} · wallets connected ${z.w} · buy txs sent ${z.t} (anonymous counters of slug tg_rule; a sent tx is not proof it confirmed)`;else fu='link opens 0 (no tg_rule visits yet)'}catch(e){}
  return`rules: created ${rs.made} · active ${a.reduce((s,x)=>s+((x.rl&&x.rl.length)||0),0)} (users ${a.filter(x=>x.rl&&x.rl.length).length}) · alerts sent ${rs.sent}\n`+fu}
@@ -643,7 +693,7 @@ async function onListing(l){const cp=tad(l.topics[3]);if(!CPUS[cp])return;const 
  if(nw(g,9)!==1)return;const vw=nw(g,19),uw=nw(g,20);if(!vw)return;// active, verified pool only
  const d=dOf(vw,uw),pb=payback(px,d*P.bemBnb,P.g);if(pb==null||pb===Infinity)return;
  console.log('listing',CPUS[cp],tid,px,pb);
- const mk=u=>t(u,'li',{c:CPUS[cp],id:tid.toString(),px:f(px,4),u:f(px*P.bnbUsd,0),pb,d:f(d,2),w:f(vw,0),s:f(vw/P.tv*100,3)+'%',tsd:TSD+'#buy='+tid+'&amp;c='+(CPUS[cp]==='Behemoth'?1:0)+'&amp;s=tg_alert',tx:l.transactionHash});await fan(u=>pb<=u.pb,mk);await ruleFan({ci:CPUS[cp]==='Behemoth'?1:0,id:tid.toString(),px,pb,d,w:vw,dkey:cp+':'+tid+':'+px});await chPost({net:'BNB Chain',it:CPUS[cp]+' #'+tid,px:f(px,4)+' BNB',u:' ($'+f(px*P.bnbUsd,0)+')',w:f(vw,0),pb:pb+' days',d:f(d,2)},TSD+'#buy='+tid+'&c='+(CPUS[cp]==='Behemoth'?1:0)+'&s=tg_ch');await dealFan(CPUS[cp]==='Behemoth'?1:0,pb,cp+':'+tid+':'+px,mk)}
+ const mk=u=>t(u,'li',{c:CPUS[cp],id:tid.toString(),px:f(px,4),u:f(px*P.bnbUsd,0),pb,d:f(d,2),w:f(vw,0),s:f(vw/P.tv*100,3)+'%',tsd:TSD+'#buy='+tid+'&amp;c='+(CPUS[cp]==='Behemoth'?1:0)+'&amp;s=tg_alert',tx:l.transactionHash});await fan(u=>pb<=u.pb,mk);await ruleFan({ci:CPUS[cp]==='Behemoth'?1:0,id:tid.toString(),px,pb,d,w:vw,dkey:cp+':'+tid+':'+px});await chPost({net:'BNB Chain',it:CPUS[cp]+' #'+tid,px:f(px,4)+' BNB',u:' ($'+f(px*P.bnbUsd,0)+')',w:f(vw,0),pb:pb+' days',d:f(d,2),usd:px*P.bnbUsd,pw:Number(vw)||0,pbn:Number(pb)||0,pxn:px,un:'BNB',fv:((await fairRef(cp,vw,uw).catch(()=>null))||{}).v},TSD+'#buy='+tid+'&c='+(CPUS[cp]==='Behemoth'?1:0)+'&s=tg_ch');await fairFan(CPUS[cp]==='Behemoth'?1:0,cp,tid.toString(),px,vw,uw,cp+':'+tid+':'+px);await dealFan(CPUS[cp]==='Behemoth'?1:0,pb,cp+':'+tid+':'+px,mk)}
 // other-market asks have no chain event: diff the API list every chain loop (~15 s); the first live list only seeds. Max 5 alerts per run.
 let XS=null,XA=0;
 async function extAlerts(){const j=await apiLs();if(!j||j.extState!=='live')return;const cur=new Set();let n=0;
@@ -654,11 +704,22 @@ async function extAlerts(){const j=await apiLs();if(!j||j.extState!=='live')retu
   const mk=u=>t(u,'lix',{c:CPUS[cp],id:String(x.tid),px:f(px,4),u:f(px*P.bnbUsd,0),pb,d:f(d,2),w:f(vw,0),s:f(vw/P.tv*100,3)+'%',tsd:TSD+'#buy='+x.tid+'&amp;c='+(CPUS[cp]==='Behemoth'?1:0)+'&amp;s=tg_alert'});await fan(u=>pb<=u.pb,mk);await dealFan(CPUS[cp]==='Behemoth'?1:0,pb,cp+':'+x.tid+':'+px,mk)}
  XS=cur}
 // one alert per tx: net BEM sold across all its swaps, priced at the tx's own USD/BEM
-async function onSwap(ls){let bem=0,usd=0;for(const l of ls){const q=POOL[l.address.toLowerCase()],a0=Number(sgn(wd(l.data,0))),a1=Number(sgn(wd(l.data,1)));
-  bem+=(q?a0:a1)/1e8;usd-=q?a1/1e18*P.bnbUsd:a0/1e18}// pool deltas: bem>0 = sold into pool, usd>0 = paid out
- if(bem<=0||usd<=0)return;const px=usd/bem;
- if(px>P.bemUsd*1.2){console.log('skip sell into pump',f(bem,0),'BEM @',f(px,2),'ref',f(P.bemUsd,2),ls[0].transactionHash);return}// MEV backrun of a price-pushing buy
- await fan(u=>u.usd>0&&usd>=u.usd,u=>t(u,'sell',{x:f(bem,0),u:f(usd,0),p:f(px,6),tx:ls[0].transactionHash}))}
+function swapDelta(l){const q=POOL[l.address.toLowerCase()],a0=Number(sgn(wd(l.data,0))),a1=Number(sgn(wd(l.data,1)));
+ if(q==='v4')return[-a1/1e8,a0/1e18];// V4: swapper deltas (a1<0 = BEM paid in, a0>0 = USDT out)
+ return[(q?a0:a1)/1e8,-(q?a1/1e18*P.bnbUsd:a0/1e18)]}// V3 pool deltas: bem>0 = sold into pool, usd>0 = paid out
+async function onSwap(ls){let bem=0,usd=0;for(const l of ls){const[b,u]=swapDelta(l);bem+=b;usd+=u}
+ if(bem<=0||usd<=0)return;const px=usd/bem,tx=ls[0].transactionHash;
+ if(px>P.bemUsd*1.2){console.log('skip sell into pump',f(bem,0),'BEM @',f(px,2),'ref',f(P.bemUsd,2),tx);return}// MEV backrun of a price-pushing buy
+ await fan(u=>u.usd>0&&usd>=u.usd,u=>t(u,'sell',{x:f(bem,0),u:f(usd,0),p:f(px,6),tx}));
+ if(usd>=BIGSELL)await bigSell(bem,usd,px,tx).catch(e=>console.error('bigsell',e.message))}
+// >= BEMSELL_USD: founder gets an X draft (Post on X button) + OwlGate card image, same flow as tools/big-sale.js. Founder posts; nothing auto-posts.
+async function bigSell(bem,usd,px,tx){if(DRY)return;const nf=n=>Math.round(n).toLocaleString('en-US');
+ const cd=require(fs.existsSync(path.join(__dirname,'tools','content-draft.js'))?'./tools/content-draft.js':'../tools/content-draft.js');
+ const post=`Someone just sold ${nf(bem)} $BEM for ~$${nf(usd)} on BNB Chain (avg $${px.toFixed(2)}).\n\nhttps://bscscan.com/tx/${tx}\n\nTapeOut rig prices: owlgate.xyz`;
+ // image first, then the exact post text (copy -> paste, or the Post on X button); no wrapper text (founder s95)
+ await cd.send(cd.card('bemsell-'+tx.slice(2,10),{kind:'sale',kicker:'Big BEM sell · BNB Chain',title:nf(bem)+' BEM',
+  items:[['USD','~$'+nf(usd)],['Avg price','$'+px.toFixed(2)],['Date',new Date().toISOString().slice(0,10)]],foot:'owlgate.xyz'}));
+ await cd.send([{text:post,post}])}
 async function onPay(l){const raw=wd(l.data,0),c=String(raw%10000n),inv=S.inv[c];
  if(S.paid.some(x=>x.tx===l.transactionHash+l.logIndex))return;
  const a=Number(raw)/1e8;S.paid.push({tx:l.transactionHash+l.logIndex,a,from:tad(l.topics[1]),c,id:inv?.id||null,at:now()});
@@ -671,19 +732,38 @@ async function reminders(){for(const[id,u]of Object.entries(S.u)){if(u.blocked)c
 async function chainLoop(){for(;;){try{if(!P||now()-P.at>6e5){await loadP();await reminders()}
  const hd=parseInt(await rpc('eth_blockNumber',[]),16);if(!S.b){S.b=hd-Number(E.BACKFILL||0);save()}
  const fr=S.b+1,to=Math.min(hd,fr+4999);
- if(fr<=to){const[a,p,bn]=await Promise.all([rpc('eth_getLogs',[{address:[CMKT,P1,P2,P3],topics:[[T_LI,T_SW,T_SO]],fromBlock:hx(fr),toBlock:hx(to)}],LOGS),
+ if(fr<=to){const[a0,p,bn,v4]=await Promise.all([rpc('eth_getLogs',[{address:[CMKT,P1,P2,P3,PU3],topics:[[T_LI,T_SW,T_SO,T_SWU]],fromBlock:hx(fr),toBlock:hx(to)}],LOGS),
    rpc('eth_getLogs',[{address:BEM,topics:[T_TR,null,'0x'+W(TREASURY)],fromBlock:hx(fr),toBlock:hx(to)}],LOGS),
-   rpc('eth_getLogs',[{address:BEM,topics:[T_TR,'0x'+W(TREASURY),['0x'+W(DEAD),'0x'+W(0)]],fromBlock:hx(fr),toBlock:hx(to)}],LOGS)]);
+   rpc('eth_getLogs',[{address:BEM,topics:[T_TR,'0x'+W(TREASURY),['0x'+W(DEAD),'0x'+W(0)]],fromBlock:hx(fr),toBlock:hx(to)}],LOGS),
+   rpc('eth_getLogs',[{address:V4PM,topics:[T_V4,V4ID],fromBlock:hx(fr),toBlock:hx(to)}],LOGS)]);const a=a0.concat(v4);
   S.burn+=bn.reduce((s,l)=>s+nw(l.data,0,8),0);
   for(const l of p)await onPay(l);
   const sw={};for(const l of a){if(l.address.toLowerCase()===CMKT.toLowerCase()&&(l.topics[0]===T_LI||l.topics[0]===T_SO))await tradeFan(l).catch(e=>console.error('trade',e.message));
-   try{if(l.topics[0]===T_LI&&l.address.toLowerCase()===CMKT.toLowerCase())await onListing(l);else if(l.topics[0]===T_SW&&POOL[l.address.toLowerCase()]!==undefined)(sw[l.transactionHash]??=[]).push(l)}catch(e){console.error('log',e.message)}}
+   try{if(l.topics[0]===T_LI&&l.address.toLowerCase()===CMKT.toLowerCase())await onListing(l);else if((l.topics[0]===T_SW||l.topics[0]===T_SWU||(l.topics[0]===T_V4&&l.topics[1]===V4ID))&&POOL[l.address.toLowerCase()]!==undefined)(sw[l.transactionHash]??=[]).push(l)}catch(e){console.error('log',e.message)}}
   for(const ls of Object.values(sw))await onSwap(ls).catch(e=>console.error('swap',e.message));
   S.b=to;save()}}catch(e){console.error('chain',e.message)}
  if(now()-XA>1e4){XA=now();await extAlerts().catch(e=>console.error('ext',e.message))}
  await sleep(15000)}}
 
-if(E.TSD_TEST==='1'){module.exports={sellTick,chPost,offTick,tcTick,TCT,onCb,xlTick,xlFan,parseCmd,parseCheck,allow,RL,gMsg,gStats,fmtCheck,readCircuit,topList,fmtIntro,resetTop:()=>{TOP={at:0,v:[]};LS={at:0,j:null}},extAlerts,resetX:()=>{XS=null},setP:x=>{P=x},S,eh,setBot:x=>{BOTNAME=x},onMsg,watchCmd,rigStats,fmtDigest,riskOf,snap,watchTick,dealFan,wStats,rkMsg,ruleCmd,ruleFan,ruleStats,tradeFan,keccak256,recoverPS,trialMsg,trialCmd,reminders,resetW:()=>{RC=new Map()},WT};return}
+// ---- s98: TapeMine alpha alert (new auto-discovered vault or newly minted/staked pool rig -> instant alert to ADMIN with ready-to-post X draft) ----
+async function poolTick(){
+ let j;try{j=await tmo(fetch(API+'/pool',{signal:AbortSignal.timeout(10000)}).then(x=>x.ok?x.json():null),12000)}catch(e){return}
+ if(!j||!j.ok||!Array.isArray(j.vaults)||!Array.isArray(j.items))return;
+ const vs=j.vaults.filter(v=>v.kind==='vault'),rs=j.items.filter(x=>x.vault!==j.pool);
+ if(!S.pv){S.pv={v:vs.map(v=>v.address),r:rs.map(x=>x.cp+':'+x.id)};save();return}
+ const sv=new Set(S.pv.v||[]),sr=new Set(S.pv.r||[]);let ch=false;
+ for(const v of vs){if(sv.has(v.address))continue;sv.add(v.address);ch=true;
+  const xDraft=`🚨 New TapeMine mining vault detected on-chain!\n\nVault: ${v.address}\nLive pool tracker: https://owlgate.xyz/pool`;
+  const msg=`🚨 <b>New TapeMine vault discovered on-chain</b>\n<code>${eh(v.address)}</code> · ${eh(v.label)}\nRigs: ${v.rigs}${v.nandToken?`\nNAND receipt: <code>${eh(v.nandToken)}</code>`:''}${v.latchToken?`\nLATCH receipt: <code>${eh(v.latchToken)}</code>`:''}\n<a href="https://bscscan.com/address/${v.address}">BscScan</a> · <a href="https://owlgate.xyz/pool">owlgate.xyz/pool</a>\n\n<b>X draft:</b>\n<code>${eh(xDraft)}</code>`;
+  if(DRY)console.log('\n[POOL VAULT ALERT]\n'+msg.replace(/<[^>]+>/g,''));else if(ADMIN)await send(ADMIN,msg)}
+ const newRigs=rs.filter(x=>!sr.has(x.cp+':'+x.id));
+ if(newRigs.length){for(const x of newRigs)sr.add(x.cp+':'+x.id);ch=true;
+  const vm=new Map(vs.map(v=>[v.address,v.label]));
+  const lines=newRigs.slice(0,8).map(x=>`• ${eh(CPUS[x.cp]||'Rig')} #${eh(x.id)} · ${eh(vm.get(x.vault)||shA(x.vault))} · ${x.vw}V${P&&x.st===1?' (~'+f(dOf(x.vw,x.uw),2)+' BEM/d)':''}`);
+  const msg=`⚡ <b>New TapeMine pool rig${newRigs.length>1?'s':''} (${newRigs.length})</b>\n${lines.join('\n')}\nTotal pool: <b>${j.totals.rigs}</b> rigs (${j.totals.mining} mining)\n<a href="https://owlgate.xyz/pool">owlgate.xyz/pool</a>`;
+  if(DRY)console.log('\n[POOL RIG ALERT]\n'+msg.replace(/<[^>]+>/g,''));else if(ADMIN)await send(ADMIN,msg)}
+ if(ch){S.pv={v:[...sv],r:[...sr].slice(-500)};save()}}
+if(E.TSD_TEST==='1'){module.exports={poolTick,swapDelta,mmView,seatTick,sellTick,chPost,offTick,tcTick,TCT,onCb,xlTick,xlFan,parseCmd,parseCheck,allow,RL,gMsg,gStats,fmtCheck,readCircuit,topList,fmtIntro,resetTop:()=>{TOP={at:0,v:[]};LS={at:0,j:null}},extAlerts,resetX:()=>{XS=null},setP:x=>{P=x},S,eh,setBot:x=>{BOTNAME=x},onMsg,watchCmd,rigStats,fmtDigest,riskOf,snap,watchTick,dealFan,wStats,rkMsg,ruleCmd,ruleFan,ruleStats,tradeFan,keccak256,recoverPS,trialMsg,trialCmd,reminders,resetW:()=>{RC=new Map()},WT};return}
 console.log('OwlGate bot up · treasury',TREASURY,'· price',PRICE,'BEM /',PERIOD,'d · trial',TRIAL_MS/36e5,'h after wallet proof');
 if(!DRY){const cm=l=>['status','pay','payback','sell','trial','listings','watch','mywatch','digest','trades','dealalert','snipe','rule','feedback','off','on','burn','lang','check','help'].map(c=>({command:c,description:(l==='zh'?{check:'检查电路（回本估算）',status:'订阅与设置',pay:'BEM 付费',trial:'24 小时试用（钱包证明）',listings:'在售电路',payback:'回本上限（天）',sell:'卖出提醒金额（美元）',off:'暂停',on:'恢复',burn:'金库与销毁',lang:'语言 en|zh',help:'帮助',watch:'关注钱包（免费简报）',mywatch:'我的关注',digest:'简报频率',trades:'关注钱包交易提醒',dealalert:'捡漏提醒',snipe:'狙击提醒（回本/价格/算力）',rule:'买入规则',feedback:'反馈'}:{check:'Check a circuit (payback estimate)',status:'Plan and settings',pay:'Pay with BEM',trial:'24 h trial (wallet proof)',listings:'Circuits for sale',payback:'Max payback days',sell:'Min USD for sell alerts',off:'Pause',on:'Resume',burn:'Treasury and burns',lang:'Language en|zh',help:'Help',watch:'Watch a wallet (free digest)',mywatch:'My watched wallets',digest:'Digest frequency',trades:'Trades of watched wallets',dealalert:'Deal alert',snipe:'Snipe alerts (payback, price, power)',rule:'Buy rules',feedback:'Send feedback'})[c]}));
  TG('getMe',{}).then(r=>{if(r.ok)BOTNAME=r.result.username||''}).catch(()=>{});
@@ -694,4 +774,4 @@ if(!DRY){const cm=l=>['status','pay','payback','sell','trial','listings','watch'
  for(const[lc,sd,d]of[['','TapeOut rig alerts and checks · owlgate.xyz','OwlGate bot for TapeOut rigs.\n\n/check 17628 — payback estimate\n/snipe — alert when a listing matches your filters\n/watch 0x… — follow a wallet\n\nTrade on owlgate.xyz'],
   ['zh','TapeOut 矿机提醒与查询 · owlgate.xyz','OwlGate TapeOut 矿机机器人。\n\n/check 17628 — 回本估算\n/snipe — 挂单符合条件时提醒\n/watch 0x… — 关注钱包\n\n交易请到 owlgate.xyz']]){
   TG('setMyShortDescription',{short_description:sd,language_code:lc}).catch(()=>{});TG('setMyDescription',{description:d,language_code:lc}).catch(()=>{})}
- tgLoop()}chainLoop();(async()=>{await sleep(30000);for(;;){await xlTick().catch(e=>console.error('xlTick',e.message));await offTick().catch(e=>console.error('offTick',e.message));await sleep(60000)}})();(async()=>{await sleep(20000);for(;;){await watchTick().catch(e=>console.error('watchTick',e.message));await sellTick().catch(e=>console.error('sellTick',e.message));await sleep(30*60000)}})();
+ tgLoop()}chainLoop();(async()=>{await sleep(30000);for(;;){await xlTick().catch(e=>console.error('xlTick',e.message));await offTick().catch(e=>console.error('offTick',e.message));await seatTick().catch(e=>console.error('seatTick',e.message));await poolTick().catch(e=>console.error('poolTick',e.message));await sleep(60000)}})();(async()=>{await sleep(20000);for(;;){await watchTick().catch(e=>console.error('watchTick',e.message));await sellTick().catch(e=>console.error('sellTick',e.message));await sleep(30*60000)}})();

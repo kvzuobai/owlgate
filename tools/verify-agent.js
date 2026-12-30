@@ -11,7 +11,7 @@ let pass = 0, fail = 0; const ok = (n, c, d = '') => { c ? pass++ : fail++; cons
 const sleep = ms => new Promise(r => setTimeout(r, ms)), W = n => BigInt(n).toString(16).padStart(64, '0');
 const I3 = new ethers.Interface(['function aggregate3((address target,bool allowFailure,bytes callData)[] calls) payable returns ((bool success,bytes returnData)[] returnData)']);
 
-let anvil, srv;
+let anvil, srv, posts = 0; const viaN = { 'B.post': 0, http: 0 }; // s81: alternate POST paths so MCP xl_post_order (B.post) is exercised end to end
 (async () => {
   anvil = spawn('anvil', ['--fork-url', FORK, '--port', String(AP), '--silent', '--chain-id', '196'], { stdio: 'ignore' });
   const pv = new ethers.JsonRpcProvider(RPC, 196, { staticNetwork: true });
@@ -34,7 +34,7 @@ let anvil, srv;
     for (const s of j.steps) {
       if (s.kind === 'tx') { const r = await (await w.sendTransaction({ to: s.to, data: s.data, value: BigInt(s.value) })).wait(); if (r.status !== 1) throw Error('tx failed: ' + s.label); }
       else if (s.kind === 'sign') { const ty = { ...s.typedData.types }; delete ty.EIP712Domain; sig = await w.signTypedData(s.typedData.domain, ty, s.typedData.message); }
-      else if (s.kind === 'post') { const r = await fetch(base + '/bids', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...s.body, signature: sig }) }); const b = await r.json(); if (r.status !== 201) throw Error('post: ' + JSON.stringify(b)); return b.hash; }
+      else if (s.kind === 'post') { const via = ++posts % 2 ? 'B.post' : 'http'; const [st, b] = via === 'B.post' ? await B.post({ ...s.body, signature: sig }, '1', false) : await fetch(base + '/bids', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...s.body, signature: sig }) }).then(async r => [r.status, await r.json()]); viaN[via]++; if (st !== 201) throw Error('post: ' + JSON.stringify(b)); return b.hash; }
     }
     return true;
   }
@@ -80,8 +80,10 @@ let anvil, srv;
   [c, j] = await get(`/xl/order/build?kind=list&from=${sa}&v=${T[3]}&price=2`); const ch2 = await run(sel, j);
   [c, j] = await get(`/xl/tx/cancel?hash=${ch2}&from=${ba}`); ok('cancel by someone else refused', c === 404);
   [c, j] = await get(`/xl/tx/cancel?hash=${ch2}&from=${sa}`); await run(sel, j);
+  { const rr = await B.refresh(ch2); ok('s84 refresh() reads the cancel from chain (agent path, no REVAL wait)', rr && rr.status === 'cancelled', rr && rr.status); }
   await B.tick(true); ok('store sees the listing cancelled', B.one(ch2).status === 'cancelled', B.one(ch2).status);
   [c, j] = await get(`/xl/tx/buy?hash=${ch2}&from=${ba}`); ok('buy of a cancelled listing refused', c === 409);
   [c, j] = await get(`/xl/order/build?kind=list&from=${sa}&v=${T[3]}&price=0.001`); ok('price below 0.01 refused', c === 400);
+  ok('posts went through both paths (MCP B.post + HTTP)', viaN['B.post'] > 0 && viaN.http > 0, JSON.stringify(viaN));
   console.log(`\nagent: ${pass} passed, ${fail} failed`);
 })().catch(e => { console.error(e); fail++; }).finally(() => { if (srv) srv.close(); if (anvil) anvil.kill(); setTimeout(() => process.exit(fail ? 1 : 0), 200); });

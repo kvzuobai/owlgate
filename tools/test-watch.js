@@ -16,6 +16,7 @@ global.fetch=async(url,o)=>{url=String(url);
   extState:cfg.ext?'live':'off',ext:cfg.ext?[{cp:TO,tid:'800',cost:.0035,vw:50,act:true,ok:true}]:[]})};
  if(/api\.owlgate\.xyz\/xl\/market$/.test(url))return cfg.xm?{ok:true,json:async()=>cfg.xm}:{ok:false,json:async()=>({})};
  if(/api\.owlgate\.xyz\/bids\?chain=(56|196)$/.test(url))return{ok:true,json:async()=>({items:(url.endsWith('196')?cfg.b196:cfg.b56)||[]})};
+ if(/api\.owlgate\.xyz\/seats\?hours=6$/.test(url))return{ok:true,json:async()=>({ok:true,items:cfg.seats||[]})};
  if(/api\.owlgate\.xyz\/funnel$/.test(url))return{json:async()=>({slugs:{tg_rule:{v:7,k:5,w:3,t:1}}})};
  throw Error('UNEXPECTED NETWORK '+url)};
 const B=require('../bot/tsd-bot.js');
@@ -162,7 +163,7 @@ const BAN=/buy now|sell now|should|guaranteed|profit|稳赚|建议卖出|建议�
   ok(c[0].reply_markup.inline_keyboard[0][0].url==='https://owlgate.xyz/xl#buy=16&s=tg_ch','channel Buy button, slug tg_ch');
   await B.xlTick();ok(ch().length===1,'channel: same ask not posted twice');
   S.ch=Array(12).fill(Date.now());ok(await B.chPost({net:'X',it:'a',px:'1',u:'',w:'1',pb:'1',d:'1'},'https://owlgate.xyz/')===false&&ch().length===1,'channel: 12 per hour cap');
-  S.ch=[];ok(await B.chPost({net:'BNB Chain',it:'TapeOut #5',px:'0.1 BNB',u:' ($60)',w:'50',pb:'40 days',d:'2'},'https://owlgate.xyz/#buy=5&c=0&s=tg_ch')===true&&/BNB Chain\nTapeOut #5 · <b>0\.1 BNB<\/b> \(\$60\)/.test(ch()[1].text),'channel BNB format');
+  S.ch=[];ok(await B.chPost({net:'BNB Chain',it:'TapeOut #5',px:'0.1 BNB',u:' ($60)',w:'50',pb:'40 days',d:'2'},'https://owlgate.xyz/#buy=5&c=0&s=tg_ch')===true&&/BNB Chain\nTapeOut #5 · power 50\nPrice <b>0\.1 BNB<\/b> \(\$60\)/.test(ch()[1].text)&&/payback ≈ <b>40 days<\/b>/.test(ch()[1].text)&&/Earns 2 BEM\/day/.test(ch()[1].text),'channel BNB format '+JSON.stringify((ch()[1]||{}).text||'').slice(0,200));
   {const TC='0x0e91460d6823c711643e650a9a4c0cc21de41614',it=(h,k,o={})=>({hash:'0x'+h.repeat(64),status:'open',cp:TC,kind:k,tid:k==='coll'?'0':'2833',price:'900000000000000000',chain:196,...o});
    S.ch=[];delete S.tc;cfg.b196=[it('1','list')];const n0=ch().length;await B.tcTick();ok(ch().length===n0,'TC: first read seeds, no post');
    cfg.b196.push(it('2','list'),it('3','coll'),it('4','list',{cp:'0x9cfc959cd42b2e1d39a0d850c528210e818ae520'}),it('5','list',{status:'filled'}));ok(await B.tcTick()===2,'TC: 2 new open TC orders posted, voucher / filled ignored');
@@ -262,6 +263,14 @@ const BAN=/buy now|sell now|should|guaranteed|profit|稳赚|建议卖出|建议�
   await B.onCb({id:'q1',data:'sm',message:{chat:{id:10,type:'private'},message_id:1},from:{id:10}});ok(U.sm>Date.now()+6*864e5,'Mute 7 d');
   cfg.xm.vouchers.push({voucher:24,holder:WA,rig:{cpu:BH,id:80,power:80,mining:true},paybackDays:20,ask:null});U.sa=0;ok(await B.sellTick()===0,'muted: no tip');
   cfg.se=undefined;cfg.xm=null;R1.rl=[];delete U.sm;for(const[x,v]of OM)if(v==null)delete x.sm;else x.sm=v}
+ // --- s85 seat-lost alert: first run only sets the cursor; a newer Demoted on a watched rig alerts once
+ {B.resetW();cfg.items=undefined;cfg.rigFail=false;delete S.seT;const T0=Date.now(),ev=(tid,ms)=>({cp:TO,tid:String(tid),at:new Date(T0-ms).toISOString(),task:61,taskName:'8×8 乘法器',powerBefore:50,powerNow:11,dropPct:78,lost:true});
+  const has=()=>sent.filter(x=>/Seat lost|席位易主/.test(x.text));
+  cfg.seats=[ev(1,120000)];let n0=has().length;await B.seatTick();ok(has().length===n0&&S.seT>0,'seat: first run marks cursor, no alert');
+  cfg.seats=[ev(1,120000),ev(2,1000)];await B.seatTick();const h=has().slice(n0);
+  ok(h.length>=1&&h.every(x=>/#2\b/.test(x.text)&&/61/.test(x.text)&&/50 → 11/.test(x.text)&&!/#1\b/.test(x.text)),'seat: alert for the new loss only '+JSON.stringify(h.map(x=>x.text)).slice(0,300));
+  const n1=has().length;await B.seatTick();ok(has().length===n1,'seat: no repeat for the same event');
+  ok(h.every(x=>!BAN.test(x.text)),'seat: no advice words');cfg.seats=[]}
  for(const l of['en','zh'])for(const k of Object.keys(B.WT[l]))ok(!VI.test(B.WT[l][k]),'no Vietnamese in WT.'+l+'.'+k);
  ok(Object.keys(B.WT.en).length===Object.keys(B.WT.zh).length,'EN and ZH have the same keys');
  try{fs.unlinkSync(DBF)}catch(e){}

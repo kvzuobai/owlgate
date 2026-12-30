@@ -1,1 +1,1 @@
-{"name":"tsd-tools","private":true,"dependencies":{"ethers":"6.13.4"}}
+{"name":"tsd-tools","private":true,"dependencies":{"@taperelay/client":"0.1.0-test.132","ethers":"6.13.4"}}

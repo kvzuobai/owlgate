@@ -37,9 +37,23 @@ Open this link to answer "which voucher mines the most BEM per day, and what is 
 
 
 - [Market](https://api.owlgate.xyz/xl/market): every voucher with its rig (power, mining), `bemPerDay`, `usdPerDay`, `unclaimedBem`, cheapest `ask` (OKB), `bestOffer` (WOKB), `paybackDays` (estimate), top collection offers, OKB and BEM USD prices with their sources, fee terms.
+- [Fair price, BNB Chain rigs](https://api.owlgate.xyz/fair): every mining rig listed on the TapeOut circuit market with its `fair` price (median of recent sales of the same CPU and power), `sales`, `hours`, `underFairPct` and a `buy` link, deepest discount first. One quote: `/fair?cp=<CPU contract>&vw=<power>&uw=<power>`.
 - [Order book](https://api.owlgate.xyz/bids?chain=196): every open signed order (kind `list` | `offer` | `coll`), with the full Seaport order and signature.
 - [Your orders](https://api.owlgate.xyz/bids?offerer=0xYOUR_WALLET): all chains; X Layer orders have `chain: 196`.
 - [Config](https://api.owlgate.xyz/config.json): `bidsEnabled`, fee terms, contract addresses. If `bidsEnabled` is false, do not trade.
+
+## MCP server
+
+MCP endpoint (Streamable HTTP, no key, free, never signs): `https://api.owlgate.xyz/mcp`. Add it to any MCP client as a remote server.
+
+One-line setup: `claude mcp add --transport http owlgate https://api.owlgate.xyz/mcp` (Claude Code) or `gemini mcp add -s user --transport http owlgate https://api.owlgate.xyz/mcp` (Gemini CLI). Prompt for any agent that runs commands: "Help me add the OwlGate MCP server (https://api.owlgate.xyz/mcp, HTTP, no key), then show me TapeOut rigs listed below fair price."
+
+- Tool `fair_price`: no arguments = BNB Chain rigs listed now with `fair` price and `underFairPct`, deepest discount first, each with a `buy` link (`limit`, default 20, max 100). With `cp` + `vw` and/or `uw` = one fair-price quote for that CPU and power.
+- Tool `deals`: BNB Chain rigs listed now below fair price, only where the fair price rests on >=3 sales (raise `minSales` for stricter results, `minDiscountPct` default 5, `limit` default 10). Each item has `price`, `fair`, `sales`, `underFairPct` and a `buy` link; the answer carries `asOf` (UTC). The buyer signs in their own wallet; OwlGate adds a 1% fee (0.8% for subscribers).
+- Tool `buy` (`from`, `cp`, `tid` from a `deals` item): unsigned BNB Chain buy tx through the OwlGate router (price + 1% fee, 0.8% for subscribers), dry-run from `from`. Same answer as `GET /bsc/tx/buy`.
+- Tool `xl_market`: X Layer voucher market, same as `GET /xl/market`.
+- Tool `xl_build_order` (`kind` list|offer|coll, `from`, `v`, `price` OKB, `days` 1|3|7): unsigned order steps, same as `GET /xl/order/build` below.
+- No tool signs or sends anything: the wallet runs the returned steps itself.
 
 ## Transactions (GET, returns steps, never signs)
 
@@ -62,6 +76,18 @@ Fills are simulated with `eth_call` from your wallet before we answer. HTTP 409 
 - Fee: 0.75% to `0x58f341ebf80ab52d7650750119e8641cfbc8c018`, paid by the seller out of the price. Every order pays it, from the first one. Price range 0.01 to 500 OKB. Expiry 1, 3 or 7 days.
 - Approvals are exact: one voucher at a time, and WOKB only up to the sum of your open offers.
 - Rate limit per IP. Read endpoints are cached up to 15 to 60 seconds.
+
+## BNB Chain rigs and Binance Agentic Wallet
+
+TapeOut rigs (ERC-721 "circuits" that mine BEM) trade on BNB Chain (chainId 56). Same answer shape as above, with `chainId: 56`, and every `tx` and `sign` step also carries a `baw` field with the ready Binance Agentic Wallet call.
+
+- Rigs listed under their fair price: `GET https://api.owlgate.xyz/fair` (fields `cp`, `tid`, `price`, `fair`, `underFairPct`). One quote: `/fair?cp=CPU&vw=POWER&uw=POWER`.
+- Buy a listed rig: `GET https://api.owlgate.xyz/bsc/tx/buy?cp=CPU&tid=RIG_ID&from=0xYOU`. One tx to the OwlGate router, value = price + OwlGate fee in wei. Simulated from your wallet first; 409 = would revert, do not send.
+- Offer on any rig at fair price - 5%: `GET https://api.owlgate.xyz/bsc/order/build?cp=CPU&tid=RIG_ID&from=0xYOU&days=1|3|7` (add `&price=0.05` to set your own). Steps: wrap BNB to WBNB and approve (only if needed), sign the Seaport offer (free), POST it. You pay only if the holder accepts; fee 0.75% out of the offer.
+- Cancel: `GET https://api.owlgate.xyz/bsc/tx/cancel?from=0xYOU` lists your open orders with their hash; add `&hash=ORDER_HASH` to cancel one, or `&all=1` to cancel every order you signed on BNB Chain. One tx, no value.
+- CPU contracts: TapeOut `0xb1024b89886b9a34aa4ff5f31c411d708b20a14c`, Behemoth `0x1f5cb4aeae1807bf60c3b9c0d8adbcc14e91f12c`.
+
+Binance Agentic Wallet (`baw` CLI, Developer Mode on in the Binance App): for a `tx` step run `baw contract-call preview --binanceChainId 56 --from 0xYOU --to <to> --value <value> --inputData <inputData> --json` with the values from `step.baw.args`; for a `sign` step run `baw sign-message preview --binanceChainId 56 --signType EIP712 --message '<step.baw.args.message>' --json`. Show the preview to the user, then `baw contract-call execute --requestId <id> --json` or `baw sign-message execute --requestId <id> --json`. Put the signature into the `post` step body and POST it.
 
 ## OKX Agentic Wallet
 

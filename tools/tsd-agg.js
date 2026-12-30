@@ -38,7 +38,7 @@ function init(o) {
   async function rank() {
     const C = await cpus(), head = parseInt(await rpc('eth_blockNumber', []), 16);
     const r = await mc(C.flatMap(c => [[MINING, '0x0f03daba' + W(c.a)], [c.a, '0x61b8ce8c']])), cs = C.map((c, i) => ({ ...c, m: r[2 * i] ? nw(r[2 * i], 0) : 0, nx: r[2 * i + 1] ? nw(r[2 * i + 1], 0) : 0 })).filter(c => c.m > 0);
-    const q = []; cs.forEach((c, ci) => { for (let b = 0; b < c.nx; b += 1000) q.push([ci, b, Math.min(b + 1000, c.nx)]); });
+    const q = []; cs.forEach((c, ci) => { for (let b = 0; b <= c.nx; b += 1000) q.push([ci, b, Math.min(b + 1000, c.nx + 1)]); });
     const R = [];
     await pool(q, 3, async ([ci, a, b]) => {
       const h = await rpc('eth_call', [{ to: LA, data: '0x' + W(cs[ci].a) + W(a) + W(b), gas: '0x3b9aca00' }, 'latest', { [LA]: { code: LC } }]);
@@ -54,7 +54,7 @@ function init(o) {
     // which stays on the seller after a transfer, so buyers saw 0 rigs). State from the lens, 0 when not registered. Other processors: lens owner.
     const RIGC = ['0xb1024b89886b9a34aa4ff5f31c411d708b20a14c', '0x1f5cb4aeae1807bf60c3b9c0d8adbcc14e91f12c'], sm = new Map(R.map(x => [x.c + ':' + x.id, x.st])), oi = {}, full = new Set();
     for (let ci = 0; ci < cs.length; ci++) { if (!RIGC.includes(cs[ci].a)) continue;
-      const ow = await mc([...Array(cs[ci].nx).keys()].map(id => [cs[ci].a, '0x6352211e' + W(id)])).catch(() => null); if (!ow) continue; full.add(ci);
+      const ow = await mc([...Array(cs[ci].nx + 1).keys()].map(id => [cs[ci].a, '0x6352211e' + W(id)])).catch(() => null); if (!ow) continue; full.add(ci);
       ow.forEach((h, id) => { if (!h) return; const o = ad(h, 0); (oi[o] || (oi[o] = [])).push([ci, id, sm.get(ci + ':' + id) || 0]); }); await tick(); }
     for (const x of R) if (!full.has(x.c)) (oi[x.o] || (oi[x.o] = [])).push([x.c, x.id, x.st]);
     st.own = { ok: true, block: head, t: Date.now(), cs: cs.map(c => c.a), o: oi };
@@ -99,10 +99,12 @@ function init(o) {
   async function tx7d() {
     const hb = await rpc('eth_getBlockByNumber', ['latest', false]), head = parseInt(hb.number, 16), b2 = await rpc('eth_getBlockByNumber', [hx(head - 2000), false]);
     const bt = (parseInt(hb.timestamp, 16) - parseInt(b2.timestamp, 16)) / 2000, n7 = Math.round(7 * 86400 / bt), n1 = head - Math.round(86400 / bt), lo = head - n7;
-    const from = st.lgTo && st.lgTo >= lo ? st.lgTo + 1 : lo;
+    // publicnode blocks archive getLogs (>~10k-40k blocks): cold boot starts at latest 9998 blocks, then accumulates incrementally up to 7d
+    const bootLo = Math.max(lo, head - 9998);
+    const from = st.lgTo && st.lgTo >= bootLo ? st.lgTo + 1 : bootLo;
     if (from <= head) {
       const L = await logs({ address: MARKET, topics: [[T_PL, T_FI, T_CA]] }, from, head);
-      if (from === lo) st.lg = [];
+      if (from === bootLo && !st.lgTo) st.lg = [];
       for (const l of L) st.lg.push({ b: parseInt(l.blockNumber, 16), k: l.topics[0], t1: l.topics[1], t2: l.topics[2], t3: l.topics[3], data: l.data, tx: l.transactionHash });
       st.lgTo = head;
     }
@@ -130,10 +132,12 @@ function init(o) {
   async function ci7d() {
     const hb = await rpc('eth_getBlockByNumber', ['latest', false]), head = parseInt(hb.number, 16), b2 = await rpc('eth_getBlockByNumber', [hx(head - 2000), false]);
     const bt = (parseInt(hb.timestamp, 16) - parseInt(b2.timestamp, 16)) / 2000, lo = head - Math.round(7 * 86400 / bt);
-    const from = st.cgTo && st.cgTo >= lo ? st.cgTo + 1 : lo;
+    // publicnode blocks archive getLogs (>~10k-40k blocks): cold boot starts at latest 9998 blocks + merges full 7d trades from tsd-api state.json
+    const bootLo = Math.max(lo, head - 9998);
+    const from = st.cgTo && st.cgTo >= bootLo ? st.cgTo + 1 : bootLo;
     if (from <= head) {
       const L = await logs({ address: CMKT, topics: [[T_LI, T_SO, T_DE, T_PC]] }, from, head);
-      if (from === lo) st.cg = [];
+      if (from === bootLo && !st.cgTo) st.cg = [];
       for (const l of L) st.cg.push({ b: parseInt(l.blockNumber, 16), k: l.topics[0], t1: l.topics[1], t2: l.topics[2], t3: l.topics[3], data: l.data, tx: l.transactionHash });
       st.cgTo = head;
     }
@@ -146,6 +150,18 @@ function init(o) {
       else if (l.k === T_PC) E.pc.push(l.b);
       else if (l.k === T_SO) S.push({ id, b: l.b, tx: l.tx, by: tad(l.t2), cp: tad(l.t3), tid: wd(l.data, 0).toString(), v: Number(wd(l.data, 1) + wd(l.data, 2)) / 1e18, se: null });
     }
+    // Merge 7d live-indexed trades from tsd-api state.json so restarts never lose sales older than publicnode's ~26h log retention
+    if (dir) try {
+      const stApi = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
+      const seenS = new Set(S.map(x => x.tx + ':' + x.cp + ':' + x.tid));
+      for (const t of (stApi && stApi.trades) || []) {
+        if (!t || t.b <= lo) continue;
+        const cp = String(t.cp || '').toLowerCase(), tid = String(t.tid || ''), k = t.tx + ':' + cp + ':' + tid;
+        if (seenS.has(k)) continue;
+        seenS.add(k);
+        S.push({ id: String(t.lid || 0), b: t.b, tx: t.tx, by: String(t.buyer || t.by || '').toLowerCase(), cp, tid, v: Number(t.v) || 0, se: t.se ? String(t.se).toLowerCase() : null });
+      }
+    } catch (e) {}
     for (const x of S) { const p = li[x.id]; if (p) { x.se = p.se; x.lb = p.b; } }
     const sk = x => x.tx + x.cp + x.tid;
     if (!st.cr.size && dir) try { // after a restart: receipts and hashrates from agg-cic.json (not served; 1,400 receipts take ~5 min to re-read)
@@ -199,7 +215,7 @@ function init(o) {
   }
   const fresh = (x, s) => x && Date.now() - x.t < s * 3000 ? x : null; // older than 3 refresh periods = not served (site reads the chain)
   return {
-    start: () => { if (!on) return; run('rank', rank, RANK_S); run('tx', tx7d, TX_S); run('chart', chart, CH_S); run('ci', ci7d, CI_S); },
+    start: () => { if (!on) return; run('rank', rank, RANK_S); setTimeout(() => run('ci', ci7d, CI_S), 5000); setTimeout(() => run('chart', chart, CH_S), 15000); setTimeout(() => run('tx', tx7d, TX_S), 35000); },
     rank: () => fresh(st.rank, RANK_S), tx: () => fresh(st.tx, TX_S), chart: () => fresh(st.chart, CH_S), ci: () => fresh(st.ci, CI_S),
     info: () => ({ aggRankAt: st.rank ? st.rank.t : null, aggTxAt: st.tx ? st.tx.t : null, aggErr: st.rankErr || st.txErr }),
     _rank: rank, _tx: tx7d, _chart: chart, _ci: ci7d, _st: st,
@@ -224,7 +240,13 @@ function reader(dir, env = {}) {
     if (Date.now() - oc.o.t > per.rank * 3000) return null;
     return { t: oc.o.t, block: oc.o.block, cs: oc.o.cs, items: oc.o.o[String(addr).toLowerCase()] || [] };
   }
-  return { own, rank: () => get('rank'), tx: () => get('tx'), chart: () => get('chart'), ci: () => get('ci'), info: () => { const r = get('rank'), t = get('tx'); return { aggRankAt: r ? r.t : null, aggTxAt: t ? t.t : null }; } };
+  function owners() {
+    const f = path.join(dir, 'agg-own.json'); let m; try { m = fs.statSync(f).mtimeMs; } catch (e) { return null; }
+    if (!oc || oc.m !== m) { try { const o = JSON.parse(fs.readFileSync(f, 'utf8')); if (!o || !o.ok || !o.o) return null; oc = { m, o }; } catch (e) { return null; } }
+    if (Date.now() - oc.o.t > per.rank * 3000) return null;
+    return Object.keys(oc.o.o);
+  }
+  return { own, owners, rank: () => get('rank'), tx: () => get('tx'), chart: () => get('chart'), ci: () => get('ci'), info: () => { const r = get('rank'), t = get('tx'); return { aggRankAt: r ? r.t : null, aggTxAt: t ? t.t : null }; } };
 }
 module.exports = { init, reader, save, LC };
 if (require.main === module) { // pm2: tsd-agg. Same .env / API dir / RPCs as tsd-api (its chain helpers are reused; requiring it does not start the API)

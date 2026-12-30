@@ -4,7 +4,21 @@
 <title>OwlGate Docs</title>
 <meta name="description" content="How to use OwlGate: check, buy and sell TapeOut rigs on BNB Chain, trade Rig Bridge vouchers on X Layer, Telegram alerts, and the API for AI agents.">
 <link rel="icon" type="image/png" href="favicon-64.png">
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/inter-tight-latin-1bf6b3.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/jetbrains-mono-latin-480c06.woff2" as="font" type="font/woff2" crossorigin>
+<style>/* self-hosted fonts (latin + latin-ext): fonts.googleapis.com is blocked in mainland China and held the first paint */
+@font-face{font-family:'Inter Tight';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/inter-tight-latin-ext-37513b.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Inter Tight';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/inter-tight-latin-1bf6b3.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Inter Tight';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/inter-tight-latin-ext-37513b.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Inter Tight';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/inter-tight-latin-1bf6b3.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Inter Tight';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/inter-tight-latin-ext-37513b.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Inter Tight';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/inter-tight-latin-1bf6b3.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Inter Tight';font-style:normal;font-weight:800;font-display:swap;src:url(fonts/inter-tight-latin-ext-37513b.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Inter Tight';font-style:normal;font-weight:800;font-display:swap;src:url(fonts/inter-tight-latin-1bf6b3.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/jetbrains-mono-latin-ext-ba1653.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/jetbrains-mono-latin-480c06.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/jetbrains-mono-latin-ext-ba1653.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/jetbrains-mono-latin-480c06.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+</style>
 <style>
 :root{--bg:#0a0d0b;--bg2:#0e130f;--card:#111713;--line:#243028;--fg:#eef2ee;--mut:#8d9a91;--dim:#5d6a61;--eye:#2ee87a;--mono:"JetBrains Mono",ui-monospace,Consolas,monospace}
 :root[data-theme=light]{--bg:#f4f5f2;--bg2:#eceee9;--card:#fff;--line:#d9ded9;--fg:#0c100d;--mut:#5c6860;--dim:#8a958d;--eye:#0e9f4f}
@@ -48,7 +62,7 @@ table{border-collapse:collapse;width:100%;margin:8px 0;font-size:14px}td,th{bord
 <li><b>Open <a href="/trade">Trade</a> and pick a CPU.</b> The header shows the floor, the best bid, the 7-day median and the volume. The order book lists every price for sale (red) and every offer (green).</li>
 <li><b>Choose a rig.</b> For mining CPUs, compare <i>BEM/day per BNB</i> in <a href="/market">Market</a>: higher means more BEM for each BNB. <i>vs recent sales</i> shows whether the price is under the usual level.</li>
 <li><b>Buy.</b> Tap a price in the order book to buy its best rig, or use Sweep to buy the 1 to 10 cheapest rigs in one transaction. The total with the fee is shown before your wallet asks you to confirm.</li>
-<li><b>Or name your price.</b> In Trade, switch to Offer and make a WBNB offer on a rig. Signing is free; WBNB leaves your wallet only if a holder accepts. The 0.75% fee is added on top.</li>
+<li><b>Or name your price.</b> In Trade, switch to Offer and make a WBNB offer on a rig. Signing is free; WBNB leaves your wallet only if a holder accepts. The 0.75% fee comes out of the price the holder receives.</li>
 <li><b>Track it.</b> <a href="/portfolio">Portfolio</a> shows your rigs and what they earned. <a href="/alerts">Alerts</a> pings you on Telegram when a rig you want gets cheap.</li>
 </ol>
 
@@ -117,8 +131,22 @@ GET /xl/tx/sell?v=VOUCHER_ID&amp;from=0xYOU
 GET /xl/order/build?kind=list|offer|coll&amp;from=0xYOU&amp;v=ID&amp;price=1.5&amp;days=1|3|7
 GET /xl/tx/cancel?hash=ORDER_HASH&amp;from=0xYOU   (or &amp;all=1)</pre>
 <p>The answer is <code>{chainId:196, from, steps, summary}</code>. Run the steps in order: <code>tx</code> = send it, <code>sign</code> = <code>eth_signTypedData_v4</code>, <code>post</code> = POST the body with your signature. Fills are simulated from your wallet first; HTTP 409 means it would revert, so do not send.</p>
+<h3>MCP server</h3>
+<p>Add <code>https://api.owlgate.xyz/mcp</code> to any MCP client as a remote server (Streamable HTTP, no key, free). OwlGate never signs or holds funds: trade tools return unsigned steps that your own wallet signs. <b>BNB Chain:</b> <code>deals</code> (rigs listed under fair price), <code>fair_price</code> (one quote or the full list), <code>buy</code> (unsigned buy tx, price + 1% fee, 0.8% for subscribers). <b>X Layer vouchers:</b> <code>xl_market</code> (vouchers, asks, offers), <code>xl_build_order</code> (list, offer or collection offer), <code>xl_post_order</code> (publish the signed order), <code>xl_fill</code> (buy an ask or accept an offer; the seller pays 0.75%), <code>xl_cancel</code>.</p>
+<p><b>Use OwlGate in your AI.</b> Paste this into Claude Code, Gemini CLI or another AI agent that can run commands:</p>
+<pre style="white-space:pre-wrap;overflow-wrap:anywhere">Help me add the OwlGate MCP server (https://api.owlgate.xyz/mcp, HTTP, no key), then show me TapeOut rigs listed below fair price.</pre>
+<p>Or add it yourself:</p>
+<pre style="white-space:pre-wrap;overflow-wrap:anywhere">claude mcp add --transport http owlgate https://api.owlgate.xyz/mcp
+gemini mcp add -s user --transport http owlgate https://api.owlgate.xyz/mcp</pre>
+<h3>BNB Chain rigs · Binance Agentic Wallet</h3>
+<p>The same steps for TapeOut rigs on BNB Chain (<code>chainId:56</code>). Every <code>tx</code> and <code>sign</code> step also carries a <code>baw</code> field with the ready call for the Binance Agentic Wallet (Developer Mode on in the Binance App).</p>
+<pre>GET /fair                                        rigs listed under fair price
+GET /bsc/tx/buy?cp=CPU&amp;tid=RIG_ID&amp;from=0xYOU
+GET /bsc/order/build?cp=CPU&amp;tid=RIG_ID&amp;from=0xYOU&amp;days=1|3|7   (fair −5%, or &amp;price=0.05)
+GET /bsc/tx/cancel?from=0xYOU                    your open orders; &amp;hash=ORDER_HASH cancels one, &amp;all=1 all</pre>
+<p><code>tx</code> step → <code>baw contract-call preview --binanceChainId 56 --from 0xYOU --to … --value … --inputData … --json</code>, then <code>execute --requestId</code>. <code>sign</code> step → <code>baw sign-message preview --binanceChainId 56 --signType EIP712 --message '…' --json</code>, then <code>execute</code>, then POST the <code>post</code> step with the signature.</p>
 <h3>OKX Agentic Wallet</h3>
-<p>Agents running <a href="https://web3.okx.com/onchainos/dev-docs/home/install-your-agentic-wallet" target="_blank" rel="noopener">OKX Onchain OS</a> can install the OwlGate skill: save <a href="/skills/owlgate/SKILL.md">/skills/owlgate/SKILL.md</a> into the agent's skills folder. Then ask in plain words, e.g. "show the rig voucher market" or "make a 0.5 OKB collection offer for 3 days". Every transaction and signature goes through the Agentic Wallet's own confirmation.</p>
+<p>Agents running <a href="https://web3.okx.com/onchainos/dev-docs/home/install-your-agentic-wallet" target="_blank" rel="noopener">OKX Onchain OS</a> can install the OwlGate skill: save <a href="/skills/owlgate/SKILL.md">/skills/owlgate/SKILL.md</a> into the agent's skills folder (for Claude Code: <code>~/.claude/skills/owlgate/</code>). Then ask in plain words, e.g. "show the rig voucher market" or "make a 0.5 OKB collection offer for 3 days". Every transaction and signature goes through the Agentic Wallet's own confirmation.</p>
 <div class="note">Example: an agent watches <code>/xl/market</code>, picks the voucher with the most BEM/day per OKB under its budget, calls <code>/xl/tx/buy</code>, checks <code>summary.payOkb</code>, then signs and sends the one transaction.</div>
 
 <h2 id="safety">Safety and verification</h2>
@@ -142,7 +170,7 @@ GET /xl/tx/cancel?hash=ORDER_HASH&amp;from=0xYOU   (or &amp;all=1)</pre>
 <li><b>打开 <a href="/trade">Trade</a> 并选择 CPU。</b>顶部显示地板价、最高出价、7 日中位价和成交额。挂单簿列出所有卖价（红）和所有出价（绿）。</li>
 <li><b>挑选矿机。</b>对于挖矿 CPU，在 <a href="/market">Market</a> 比较 <i>每 BNB 每日 BEM</i>：越高代表每个 BNB 得到的 BEM 越多。<i>对比近期成交</i> 显示价格是否低于常见水平。</li>
 <li><b>买入。</b>点击挂单簿中的价格买入该价位最好的矿机，或用 Sweep 一笔交易买入最便宜的 1 到 10 台。钱包确认前会显示含手续费的总价。</li>
-<li><b>或者自己出价。</b>在 Trade 切换到 Offer，对某台矿机发出 WBNB 出价。签名免费；只有持有人接受时 WBNB 才会离开你的钱包。另加 0.75% 手续费。</li>
+<li><b>或者自己出价。</b>在 Trade 切换到 Offer，对某台矿机发出 WBNB 出价。签名免费；只有持有人接受时 WBNB 才会离开你的钱包。0.75% 手续费从持有人收到的金额中扣除。</li>
 <li><b>跟踪收益。</b><a href="/portfolio">Portfolio</a> 显示你的矿机和收益。<a href="/alerts">Alerts</a> 在你想要的矿机降价时通过 Telegram 提醒你。</li>
 </ol>
 
@@ -211,8 +239,15 @@ GET /xl/tx/sell?v=VOUCHER_ID&amp;from=0xYOU
 GET /xl/order/build?kind=list|offer|coll&amp;from=0xYOU&amp;v=ID&amp;price=1.5&amp;days=1|3|7
 GET /xl/tx/cancel?hash=ORDER_HASH&amp;from=0xYOU   (或 &amp;all=1)</pre>
 <p>返回 <code>{chainId:196, from, steps, summary}</code>。按顺序执行：<code>tx</code> = 发送交易，<code>sign</code> = <code>eth_signTypedData_v4</code>，<code>post</code> = 带上签名 POST body。成交前会先从你的钱包模拟；HTTP 409 表示会失败，请勿发送。</p>
+<h3 id="zmcp">MCP 服务器</h3>
+<p>把 <code>https://api.owlgate.xyz/mcp</code> 作为远程服务器添加到任何 MCP 客户端（Streamable HTTP，无需密钥，免费）。OwlGate 从不签名，也不持有资金：交易类工具只返回未签名的步骤，由你自己的钱包签名。<b>BNB Chain：</b><code>deals</code>（低于公允价的矿机）、<code>fair_price</code>（单个报价或完整列表）、<code>buy</code>（未签名的买入交易，价格 + 0.75% 手续费）。<b>X Layer 凭证：</b><code>xl_market</code>（凭证、挂单、出价）、<code>xl_build_order</code>（挂单、出价或全集合出价）、<code>xl_post_order</code>（发布已签名的订单）、<code>xl_fill</code>（买入挂单或接受出价；卖家支付 0.75%）、<code>xl_cancel</code>（取消订单）。</p>
+<p><b>在你的 AI 里使用 OwlGate。</b>把下面这句粘贴到 Claude Code、Gemini CLI 或其他能运行命令的 AI 代理：</p>
+<pre style="white-space:pre-wrap;overflow-wrap:anywhere">Help me add the OwlGate MCP server (https://api.owlgate.xyz/mcp, HTTP, no key), then show me TapeOut rigs listed below fair price.</pre>
+<p>或自己添加：</p>
+<pre style="white-space:pre-wrap;overflow-wrap:anywhere">claude mcp add --transport http owlgate https://api.owlgate.xyz/mcp
+gemini mcp add -s user --transport http owlgate https://api.owlgate.xyz/mcp</pre>
 <h3>OKX Agentic Wallet</h3>
-<p>使用 <a href="https://web3.okx.com/zh-hans/onchainos/dev-docs/home/install-your-agentic-wallet" target="_blank" rel="noopener">OKX Onchain OS</a> 的代理可安装 OwlGate 技能：把 <a href="/skills/owlgate/SKILL.md">/skills/owlgate/SKILL.md</a> 保存到代理的 skills 目录。然后直接说，例如“查看矿机凭证市场”或“出价 0.5 OKB 收购任意凭证，3 天有效”。每笔交易和签名都经过 Agentic Wallet 自己的确认。</p>
+<p>使用 <a href="https://web3.okx.com/zh-hans/onchainos/dev-docs/home/install-your-agentic-wallet" target="_blank" rel="noopener">OKX Onchain OS</a> 的代理可安装 OwlGate 技能：把 <a href="/skills/owlgate/SKILL.md">/skills/owlgate/SKILL.md</a> 保存到代理的 skills 目录（Claude Code：<code>~/.claude/skills/owlgate/</code>）。然后直接说，例如“查看矿机凭证市场”或“出价 0.5 OKB 收购任意凭证，3 天有效”。每笔交易和签名都经过 Agentic Wallet 自己的确认。</p>
 <div class="note">示例：代理监控 <code>/xl/market</code>，在预算内挑选每 OKB 每天 BEM 最高的凭证，调用 <code>/xl/tx/buy</code>，核对 <code>summary.payOkb</code>，然后签名并发送这一笔交易。</div>
 
 <h2 id="zsafety">安全与验证</h2>

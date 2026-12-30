@@ -4,7 +4,7 @@ description: "Trade TapeOut Rig vouchers on X Layer through OwlGate with an OKX 
 license: MIT
 metadata:
   author: OwlGate
-  version: "0.1.0"
+  version: "0.2.0"
   homepage: "https://owlgate.xyz"
 ---
 
@@ -41,6 +41,10 @@ Show prices in OKB with the USD value from the market response, and say where th
 | Cancel | `https://api.owlgate.xyz/xl/tx/cancel?hash=<ORDER_HASH>&from=<ADDRESS>` or `&all=1` |
 
 The answer is `{chainId: 196, from, steps: [...], summary}`. Show `summary` and each step's `label` to the user first. HTTP 409 means the fill would revert: do not send anything, report the `error` field. For `/xl/order/build`, if `ready` is false, show `blockers` and send nothing until a new build returns `ready: true`.
+
+## Same actions over MCP (optional)
+
+If the agent can use MCP servers, `https://api.owlgate.xyz/mcp` (Streamable HTTP, no key) exposes the same X Layer actions as tools: `xl_market`, `xl_build_order`, `xl_fill` (side buy|sell), `xl_cancel`, and `xl_post_order` (publish the signed order: pass `body.order` and the signature, instead of the manual POST). Steps, signing and onchainos confirmation are identical; the tools never sign. Setup: `claude mcp add --transport http owlgate https://api.owlgate.xyz/mcp` (Claude Code) or `gemini mcp add -s user --transport http owlgate https://api.owlgate.xyz/mcp` (Gemini CLI).
 
 ## Run the steps in order with onchainos
 

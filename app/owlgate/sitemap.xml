@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-<url><loc>https://owlgate.xyz/</loc></url>
-<url><loc>https://owlgate.xyz/trade</loc></url>
-<url><loc>https://owlgate.xyz/market</loc></url>
-<url><loc>https://owlgate.xyz/xl</loc></url>
-<url><loc>https://owlgate.xyz/docs</loc></url>
-<url><loc>https://owlgate.xyz/llms.txt</loc></url>
+<url><loc>https://owlgate.xyz/</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://owlgate.xyz/zh</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://owlgate.xyz/trade</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://owlgate.xyz/xl</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://owlgate.xyz/pool</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://owlgate.xyz/docs</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://owlgate.xyz/llms.txt</loc><lastmod>2026-12-06</lastmod></url>
 </urlset>

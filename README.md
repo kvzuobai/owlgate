@@ -11,9 +11,9 @@ Built for the OKX Xccelerate: TapeOut hackathon (X Layer, 2026-10-16 to 2026-12-
 - **TapeCode-Test1**: OKX floor, best offer and 7-day stats, and the same OwlGate order book.
 - **Orders on Seaport 1.6**: offer on one NFT, offer on any NFT of a collection, list for OKB, sell into the best offer in one transaction, cancel one or all. OKB / WOKB. Fee 0.75% at match, inside the signed order.
 - **Telegram**: snipe alerts for new voucher listings, a public "New on OwlGate" channel, tips to holders when a buyer bids.
-- **AI agents**: `GET /xl/market` plus unsigned-transaction steps (list, buy, offer, accept, cancel) that the agent's own wallet signs; `llms.txt` and an agent skill.
+- **AI agents & MCP**: Streamable HTTP MCP server (`POST /mcp`: `fair_price`, `deals`, `buy`, `xl_market`, `xl_build_order`, `xl_fill`, `xl_post_order`, `xl_cancel`), `GET /xl/market` & `GET /bsc/tx/buy` unsigned-transaction steps that the agent's own wallet signs, `llms.txt` and an agent skill.
 
-**BNB Chain (chain 56)**: rigs from curated TapeOut CPUs ranked by BEM per BNB, one-transaction buy through a capped-fee router, floor sweep, offers, portfolio with live mining and claim.
+**BNB Chain (chain 56)**: rigs from curated TapeOut CPUs ranked by BEM per BNB, fair-price engine (`/fair`), PoD seat-loss alerts (`/seats`), live TapeMine pool & on-chain vault auto-discovery (`GET /pool`, [owlgate.xyz/pool](https://owlgate.xyz/pool)), one-transaction buy through a capped-fee router, floor sweep, offers, portfolio with live mining and claim.
 
 ## X Layer contracts used
 
@@ -31,12 +31,15 @@ BNB Chain: OwlGate router `0x8cf613755e9b39fa1c668a1d94aa72edf512814f`, sweep `0
 
 | Path | What |
 |---|---|
-| `app/owlgate/` | The site: one static `index.html` (no build step), docs, `llms.txt`, agent skill |
-| `tools/tsd-api.js` | Indexer + HTTP API (market, listings, trades, `/xl`, `/xc`, referral) |
+| `app/owlgate/` | The site: static `index.html` + SEO pages (`trade`, `xl`, `pool`, `zh`), docs, `llms.txt`, agent skill |
+| `tools/tsd-api.js` | Indexer + HTTP API + MCP server (market, listings, trades, `/fair`, `/pool`, `/seats`, `/xl`, `/xc`, referral) |
 | `tools/tsd-bids.js` | Seaport order book: template checks, on-chain status, fills (BNB + X Layer) |
-| `tools/og-agent.js` | Agent gate: `/xl/market` and unsigned tx steps |
-| `tools/tsd-agg.js` | Pre-computed site tabs |
-| `bot/tsd-bot.js` | Telegram bot: checks, alerts, channel posts |
+| `tools/og-agent.js` | X Layer agent gate: `/xl/market` and unsigned tx steps |
+| `tools/og-agent-bsc.js` | BNB Chain agent gate: `/bsc/tx/buy` unsigned buy steps with live dry-run |
+| `tools/tsd-seats.js` | PoD `Demoted` seat-loss watcher (`/seats`) |
+| `tools/tsd-agg.js` | Pre-computed site tabs & owner index |
+| `tools/seo-pages.js` | Generates static SEO routes (`trade`, `xl`, `pool`, `zh`, `sitemap.xml`) from `index.html` |
+| `bot/tsd-bot.js` | Telegram bot: checks, snipe/seat/pool-vault alerts, channel posts |
 | `contracts/` | Foundry: router, sweep, fork tests (incl. X Layer Seaport) |
 
 ## Run the tests
@@ -46,6 +49,7 @@ cd tools && npm install
 node verify-xl-bids.js     # X Layer order templates vs live chain (read-only)
 node verify-og-xl.js       # site encoders on an anvil fork of X Layer: list/buy, offer/accept, collection offer, TapeCode-Test1
 node verify-agent.js       # agent gate end to end on an anvil fork
+node verify-buy-e2e.js     # live paid-buy E2E gate (health, pool, fair, router fee, eth_call simulation)
 node test-watch.js         # bot (mocked network)
 ```
 

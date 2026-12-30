@@ -126,7 +126,7 @@ module.exports = function agent(o) {
     if (!p) return [400, { error: 'price: 0.01 to 500 (OKB, decimal)' }];
     if (![1, 3, 7].includes(days)) return [400, { error: 'days: 1 | 3 | 7' }];
     const a = lc(from), [ctr, blk] = await Promise.all([xq(SP, SPI.encodeFunctionData('getCounter', [a])), o.xrpc('eth_getBlockByNumber', ['latest', false])]);
-    const steps = [], blockers = [], fr = o.B.free(a).left > 0, fee = fr ? 0n : p * FEE_BPS / 10000n;
+    const steps = [], blockers = [], fee = p * FEE_BPS / 10000n; // s77: free orders ended 2026-10-29 (FREE_N = 0), always 0.75%
     if (k !== 'coll') { const h = await holderOf(v); if (!h) return [404, { error: 'voucher not found' }];
       if (k === 'list' && h !== a) return [403, { error: 'from does not hold this voucher' }]; if (k === 'offer' && h === a) return [400, { error: 'you hold this voucher' }]; }
     if (k === 'list') { if (!await approved(a, v)) steps.push(tx(`Approve voucher #${v} for Seaport (this voucher only)`, VOUCH, TI.encodeFunctionData('approve', [SP, v]))); }
@@ -137,10 +137,10 @@ module.exports = function agent(o) {
       if (wrap) steps.push(tx(`Wrap ${ok(wrap)} OKB to WOKB`, WOKB, TI.encodeFunctionData('deposit', []), wrap));
       if (big(alw) < need) steps.push(tx(`Approve ${ok(need)} WOKB for Seaport (exact amount, covers your open offers)`, WOKB, TI.encodeFunctionData('approve', [SP, need])));
     }
-    const t = now(), order = template(k, a, v, p, Math.min(t, parseInt(blk.timestamp, 16)) - 60, t + days * 86400, BigInt('0x' + crypto.randomBytes(16).toString('hex')), big(ctr), fr, o.feeTo);
+    const t = now(), order = template(k, a, v, p, Math.min(t, parseInt(blk.timestamp, 16)) - 60, t + days * 86400, BigInt('0x' + crypto.randomBytes(16).toString('hex')), big(ctr), false, o.feeTo);
     steps.push({ kind: 'sign', label: 'Sign the order (free, no gas) with eth_signTypedData_v4', typedData: { types: { EIP712Domain: DOMAIN_T, ...o.B.TYPES }, primaryType: 'OrderComponents', domain: o.B.DOM[CHAIN], message: order } });
     steps.push({ kind: 'post', label: 'Publish the signed order', method: 'POST', url: o.api + '/bids', body: { order, signature: '<signature from the sign step>', chain: CHAIN } });
-    return [200, { chainId: CHAIN, from: a, ready: !blockers.length, blockers, steps, summary: { kind: k, voucher: k === 'coll' ? 'any' : v, priceOkb: ok(p), feeOkb: ok(fee), feeFree: fr, sellerGetsOkb: ok(p - fee), expires: Number(order.endTime),
+    return [200, { chainId: CHAIN, from: a, ready: !blockers.length, blockers, steps, summary: { kind: k, voucher: k === 'coll' ? 'any' : v, priceOkb: ok(p), feeOkb: ok(fee), sellerGetsOkb: ok(p - fee), expires: Number(order.endTime),
       pays: k === 'list' ? 'buyer pays the price in OKB' : 'you pay the price in WOKB only if a holder accepts' } }];
   }
 

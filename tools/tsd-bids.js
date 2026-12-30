@@ -31,7 +31,7 @@ const W = n => BigInt(n).toString(16).padStart(64, '0'), wd = (h, i) => BigInt('
 const tad = x => '0x' + String(x).slice(26).toLowerCase(), lc = s => String(s).toLowerCase();
 const isU = s => typeof s === 'string' && /^\d{1,78}$/.test(s), isA = s => typeof s === 'string' && /^0x[0-9a-fA-F]{40}$/.test(s);
 
-let db = null, X = null, lastReval = 0, onChange = () => {};
+let db = null, X = null, lastReval = 0, onChange = () => {}, PEND = () => null; // PEND(id) -> {order, chain}: orders built by the agent gate (agent posts {id, signature})
 const st = {}; // prepared statements
 // opts: {dir, rpc, mc, logs, cpus, feeTo, env, head:()=>({block,ts}), emit}
 function init(opts) {
@@ -230,6 +230,22 @@ function postLimited(ip) { const n = Date.now(), h = posts.get(ip) || { t: n, n:
 function body(req) {
   return new Promise((res, rej) => { let s = ''; req.setEncoding('utf8'); req.on('data', d => { s += d; if (s.length > 8192) { rej(Object.assign(Error('too large'), { code: 413 })); req.destroy(); } }); req.on('end', () => { try { res(JSON.parse(s)); } catch (e) { rej(Object.assign(Error('bad json'), { code: 400 })); } }); req.on('error', rej); });
 }
+// s84: one chain re-check of an open order (used by POST /bids/refresh and soon()); returns the stored row
+async function refresh(h) {
+  const r = st.get.get(h); if (!r) return null;
+  if (r.status === 'open' || r.status === 'inactive') { const [x] = await check([r]); if (!x) throw Error('unread'); if (x.status === 'filled') await findFill(r); else if (x.status !== r.status || x.reason !== r.reason) st.setSt.run(x.status, x.reason, nowS(), h); onChange(); }
+  return st.get.get(h);
+}
+// s84: after an agent asks for a cancel/fill tx (MCP xl_cancel / xl_fill), re-check that order at 8, 16, 32, 64, 128 s until it is no longer open,
+// so the book updates without waiting for REVAL_MS (ERC-4337 wallets send through the EntryPoint; we never see the tx itself)
+const SOON = new Set();
+function soon(h) {
+  h = lc(String(h || '')); if (!db || !/^0x[0-9a-f]{64}$/.test(h) || SOON.has(h) || SOON.size >= 200) return false;
+  SOON.add(h); let k = 0;
+  const go = async () => { let r = null; try { r = await refresh(h); } catch (e) { r = { status: 'open' }; }
+    if (!r || (r.status !== 'open' && r.status !== 'inactive') || ++k >= 5) { SOON.delete(h); return; } setTimeout(go, 8000 * 2 ** k).unref(); };
+  setTimeout(go, 8000).unref(); return true;
+}
 async function route(req, res, p, u, send, ip, paused) {
   if (p !== '/bids' && p !== '/bids/refresh' && p !== '/free') return false;
   if (!db) { send(res, 503, { error: 'bids store unavailable' }); return true; }
@@ -248,14 +264,14 @@ async function route(req, res, p, u, send, ip, paused) {
   if (p === '/bids/refresh') {
     const h = b && typeof b.hash === 'string' && /^0x[0-9a-fA-F]{64}$/.test(b.hash) ? lc(b.hash) : null, r = h && st.get.get(h);
     if (!r) { send(res, 404, { error: 'unknown order' }); return true; }
-    if (r.status === 'open' || r.status === 'inactive') {
-      try { const [x] = await check([r]); if (!x) throw Error('unread'); if (x.status === 'filled') await findFill(r); else if (x.status !== r.status || x.reason !== r.reason) st.setSt.run(x.status, x.reason, nowS(), h); onChange(); }
-      catch (e) { send(res, 502, { error: 'chain read failed' }); return true; }
-    }
+    try { await refresh(h); } catch (e) { send(res, 502, { error: 'chain read failed' }); return true; }
     send(res, 200, pub(st.get.get(h))); return true;
   }
   if (!enabled(paused)) { send(res, 403, { error: 'bids disabled' }); return true; }
-  const v = parse(b); if (v.err) { send(res, 400, { error: v.err }); return true; }
+  if (b && typeof b.id === 'string' && !b.order) { const pd = PEND(b.id); if (!pd) { send(res, 404, { error: 'unknown or expired id: build the order again' }); return true; } b = { order: pd.order, chain: pd.chain, signature: b.signature }; }
+  if (b && typeof b.signature === 'string') { let s = b.signature.trim(); if (/^[0-9a-fA-F]{130}$/.test(s)) s = '0x' + s; // agent wallets: no 0x, or v = 0/1
+    if (/^0x[0-9a-fA-F]{130}$/.test(s) && parseInt(s.slice(-2), 16) < 27) s = s.slice(0, -2) + (parseInt(s.slice(-2), 16) + 27).toString(16); b.signature = s; }
+  const v = parse(b); if (v.err) { console.log('bid reject', v.err, b && b.id ? 'id' : 'order', String(b && b.signature).slice(0, 12)); send(res, 400, { error: v.err }); return true; }
   if (st.get.get(v.hash)) { send(res, 409, { error: 'duplicate', hash: v.hash }); return true; }
   if (st.nOpen.get(v.offerer).n >= MAX_OPEN) { send(res, 429, { error: 'too many open bids', max: MAX_OPEN }); return true; }
   const row = { hash: v.hash, offerer: v.offerer, cp: v.cp, tid: v.tid, price: v.price.toString(), end_t: v.end, counter: v.counter, chain: v.chain, kind: v.kind };
@@ -269,4 +285,10 @@ async function route(req, res, p, u, send, ip, paused) {
 }
 
 const book = ch => db ? st.chn.all(ch).map(pub) : [], one = h => { const r = db && st.get.get(lc(h)); return r ? pub(r) : null; }; // agent gate (og-agent.js)
-module.exports = { init, ok, enabled, cfg, parse, check, onLogs, tick, route, free, recordFill, top, book, one, TYPES, DOMAIN, DOM, SEAPORT, WBNB, WOKB, VOUCH, TCT1, XL_TOKS, T_OF, T_OC, T_CI, FEE_BPS, FREE_N, _db: () => db };
+// s81: POST /bids from code (MCP xl_post_order): same route, same checks and rate limit, no HTTP socket
+function post(obj, ip, paused) {
+  const req = require('stream').Readable.from([JSON.stringify(obj)]);
+  req.method = 'POST'; req.headers = { 'content-type': 'application/json' }; req.setEncoding = () => req;
+  return new Promise((resolve, reject) => route(req, null, '/bids', new URL('http://x/bids'), (_r, c, b) => resolve([c, b]), ip, paused).then(h => { if (!h) resolve([404, { error: 'not found' }]); }, reject));
+}
+module.exports = { refresh, soon, post, setPending: f => { PEND = f; }, init, ok, enabled, cfg, parse, check, onLogs, tick, route, free, recordFill, top, book, one, TYPES, DOMAIN, DOM, SEAPORT, WBNB, WOKB, VOUCH, TCT1, XL_TOKS, T_OF, T_OC, T_CI, FEE_BPS, FREE_N, _db: () => db };
